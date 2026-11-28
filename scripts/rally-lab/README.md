@@ -32,3 +32,18 @@ npx tsx head-boxes.ts lab-data/v54a-session.json lab-data/boxes-v54a.json
 python3 faces.py video --frames lab-data/frames/IMG_6054 --boxes lab-data/boxes-v54a.json --name v54a
 python3 faces.py match --name v54a
 ```
+
+## Video-coach report (all named players)
+
+Run analyses with `PW_CHANNEL=chrome` (installed Chrome plays the iPhone .MOV; Playwright's
+Chromium can't). Parts must be 5 minutes or less. If a part is refused with "camera moves",
+run `realign.py` to find where a propped-up phone was bumped and the court points after it.
+
+```bash
+npx tsx combine-coach.ts lab-data/names.json lab-data/coach.json   # names.json: which tracked slot is who, per part
+npx tsx plan-clips.ts lab-data/coach.json > lab-data/clips.json
+./render-clips.sh lab-data/clips.json lab-data/report/clips        # Telemetry overlay, 10 s each
+python3 build-report.py lab-data/coach.json lab-data/clips.json report-template.html lab-data/report lab-data/report/p
+```
+
+`lab-data/report/` holds faces and game footage: share it privately, never commit it.

@@ -256,40 +256,46 @@ export function drawTelemetry(
   ctx.fillStyle = "#3dffa2"
   ctx.fillText(inRally && rally ? `● LIVE · RALLY ${rally.index + 1} · SHOT ${lastShot!.indexInRally + 1}` : "● BETWEEN RALLIES", pad, pad + 2 * (rowH + 3 * u) + 10 * u)
 
-  // ---- Player cards, left column --------------------------------------------------
-  const cw = 196 * u, ch = 70 * u
-  let cy = pad + 2 * (rowH + 3 * u) + 26 * u
-  for (const side of ["far", "near"] as Side[]) {
-    for (let s = 0; s < slots; s++) {
-      if (cy + ch > H - 120 * u) break
-      const focused = fx.focus?.side === side && fx.focus.slot === s
-      card(ctx, pad, cy, cw, ch, NEON[side], u, focused)
-      ctx.font = `700 ${13 * u}px ${MONO}`
-      ctx.fillStyle = NEON[side]
-      ctx.fillText(`${side === "far" ? "F" : "N"}${s + 1} – ${name(side, s).toUpperCase()}`, pad + 10 * u, cy + 14 * u)
-      const d = ti >= 0 ? model.cumulative[`${side}${s}`]?.[ti] ?? 0 : 0
-      const v = speedKmh(side, s)
-      ctx.font = `500 ${10 * u}px ${MONO}`
-      ctx.fillStyle = "#8b96b8"
-      ctx.fillText("DISTANCE", pad + 10 * u, cy + 34 * u)
-      ctx.fillText("SPEED", pad + 10 * u, cy + 54 * u)
-      ctx.font = `700 ${15 * u}px ${MONO}`
-      ctx.fillStyle = "#f2f6ff"
-      ctx.fillText(`${d.toFixed(1)} m`, pad + 78 * u, cy + 34 * u)
-      ctx.fillText(v == null ? "–" : `${v.toFixed(1)} km/h`, pad + 78 * u, cy + 54 * u)
-      // Attack / defence bars: share of this player's shots so far.
-      const bars: [string, number, string][] = [["A", shareOf(side, s, ATTACK), "#ffb020"], ["D", shareOf(side, s, DEFENCE), "#3dffa2"]]
-      bars.forEach(([lab, f, col], k) => {
-        const bx = pad + cw - 34 * u + k * 14 * u, by = cy + 22 * u, bh = 38 * u
-        ctx.fillStyle = "rgba(255,255,255,0.12)"
-        ctx.fillRect(bx, by, 8 * u, bh)
-        ctx.fillStyle = col
-        ctx.fillRect(bx, by + bh * (1 - f), 8 * u, bh * f)
-        ctx.font = `600 ${8 * u}px ${MONO}`
+  // ---- Player cards: one row across the top (the ceiling is empty; both halves of
+  // the court can sit at the sides of the picture, so side columns would hide players).
+  {
+    const n = 2 * slots, gap = 8 * u
+    const cw = Math.min(230 * u, (W - 2 * pad - (n - 1) * gap) / n), ch = 52 * u
+    const top = pad + 2 * (rowH + 3 * u) + 22 * u
+    let i = 0
+    for (const side of ["far", "near"] as Side[]) {
+      for (let s = 0; s < slots; s++, i++) {
+        const cx = pad + i * (cw + gap)
+        const focused = fx.focus?.side === side && fx.focus.slot === s
+        card(ctx, cx, top, cw, ch, NEON[side], u, focused)
+        ctx.font = `700 ${12 * u}px ${MONO}`
+        ctx.fillStyle = NEON[side]
+        let label = `${side === "far" ? "F" : "N"}${s + 1} – ${name(side, s).toUpperCase()}`
+        while (ctx.measureText(label).width > cw - 50 * u && label.length > 6) label = label.slice(0, -2) + "…"
+        ctx.fillText(label, cx + 10 * u, top + 13 * u)
+        const d = ti >= 0 ? model.cumulative[`${side}${s}`]?.[ti] ?? 0 : 0
+        const v = speedKmh(side, s)
+        ctx.font = `500 ${9 * u}px ${MONO}`
         ctx.fillStyle = "#8b96b8"
-        ctx.fillText(lab, bx + 1 * u, by - 6 * u)
-      })
-      cy += ch + 8 * u
+        ctx.fillText("DIST", cx + 10 * u, top + 30 * u)
+        ctx.fillText("SPEED", cx + 10 * u, top + 43 * u)
+        ctx.font = `700 ${12 * u}px ${MONO}`
+        ctx.fillStyle = "#f2f6ff"
+        ctx.fillText(`${d.toFixed(0)} m`, cx + 52 * u, top + 30 * u)
+        ctx.fillText(v == null ? "–" : `${v.toFixed(1)} km/h`, cx + 52 * u, top + 43 * u)
+        // Attack / defence bars: share of this player's shots so far.
+        const bars: [string, number, string][] = [["A", shareOf(side, s, ATTACK), "#ffb020"], ["D", shareOf(side, s, DEFENCE), "#3dffa2"]]
+        bars.forEach(([lab, f, col], k) => {
+          const bx = cx + cw - 30 * u + k * 12 * u, by = top + 18 * u, bh = 28 * u
+          ctx.fillStyle = "rgba(255,255,255,0.12)"
+          ctx.fillRect(bx, by, 7 * u, bh)
+          ctx.fillStyle = col
+          ctx.fillRect(bx, by + bh * (1 - f), 7 * u, bh * f)
+          ctx.font = `600 ${7 * u}px ${MONO}`
+          ctx.fillStyle = "#8b96b8"
+          ctx.fillText(lab, bx + 1 * u, by - 6 * u)
+        })
+      }
     }
   }
 
