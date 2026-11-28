@@ -92,9 +92,25 @@ still to come**):
    decides whether face suggestions go into the app or a VACA roster picker is better.
 2. Put the confirmed names into each analysis and give each named player a coach report
    combining all videos they appear in (Amer is probably in 6054 and 6055).
-3. In the app: "Recognise players from VACA": a server route proxying VACA's player list
-   and photos (CORS), YuNet + SFace in the browser (onnxruntime-web or opencv.js), suggestions
-   with confidence that the user confirms before saving; fall back to a roster picker.
+3. In the app: "Recognise players from VACA" is built (results page, "Name the players"
+   card). How it works:
+   - `/api/vaca/players` (active, non-joker VACA players, cached 1 h) and
+     `/api/vaca/photo/[id]` (photo proxy; only that player's `/players/...` image on
+     vacabc.my, never an arbitrary URL). Server code in `lib/vaca.ts`.
+   - `lib/analysis/faces.ts`: YuNet + SFace with onnxruntime-web (WebAssembly, emitted by
+     the bundler into `/_next/static/media`). Models in `public/models/` (0.2 MB + 38 MB),
+     downloaded only when the button is pressed, then kept in the Cache API. YuNet's ONNX
+     has a FIXED 640x640 input, so the four players' head areas are drawn as four 320x320
+     quarters of one input (up to 2x zoom for far players). Alignment = OpenCV alignCrop's
+     similarity transform; browser fingerprints of the 27 VACA photos match OpenCV's at
+     cosine 0.90-0.98, nearest person correct 27/27.
+   - `lib/analysis/recognise.ts`: 1 frame/s over the analysed range from a hidden `<video>`
+     of the local file, head boxes like `head-boxes.ts`, voting like `cmd_match`.
+     VACA photo fingerprints cached in IndexedDB (`smashlab-faces`) by id + photo URL.
+   - Nothing is saved until "Save names"; low-confidence slots default to "keep".
+   - Still to do: test on the ORIGINAL IMG_6054 (on 2026-11-29 Google Drive could not
+     stream it because the Mac's disk was full). On the 960x540 overlay copy all four
+     slots came out "low" (2 of 4 right), as expected at half resolution.
 4. Deploy: merge to `main`, run the accounts SQL, `./deploy.sh update` (see
    `RALLY_ANALYSIS_DEPLOY.md`).
 
