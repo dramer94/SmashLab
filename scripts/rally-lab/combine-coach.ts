@@ -5,7 +5,7 @@
 import { readFileSync, writeFileSync } from "node:fs"
 import { buildResult, SHOT_LABELS } from "../../lib/analysis/engine.ts"
 import { coachReport, type CoachTip } from "../../lib/analysis/coach.ts"
-import { addCounts, emptyCounts, gamePlan, partnerPlan, playerCounts, profile, ratings, traits, average, conceptOf, weaknessStep, type Counts, type Profile } from "../../lib/analysis/scout.ts"
+import { addCounts, emptyCounts, gamePlan, partnerPlan, playerCounts, profile, ratings, traits, average, conceptOf, weaknessStep, stepTarget, type Counts, type Profile } from "../../lib/analysis/scout.ts"
 import type { Session, Side } from "../../lib/analysis/types.ts"
 
 type Part = { file: string; video: string; names: Record<string, string> }
@@ -96,18 +96,7 @@ for (const part of parts) {
 const profiles: Record<string, Profile> = Object.fromEntries([...counts].map(([n, c]) => [n, profile(c)]))
 const rated = ratings(profiles)
 const groupAvg = average(Object.values(profiles))
-// What to aim for next time, for the coach's "work on" tips.
-const target = (title: string, p: Profile): { text: string; met: boolean } | null => {
-  const r = (x: number | null) => (x == null ? "?" : `${Math.round(x * 100)}%`)
-  const t = (text: string, met: boolean) => ({ text, met })
-  if (/partner space/.test(title) && p.close != null) return t(`Under 1.3 m from your partner: ${r(p.close)} of the time now → aim for under 6%`, p.close < 0.06)
-  if (/gap between you/.test(title) && p.wide != null) return t(`Over 5.5 m from your partner: ${r(p.wide)} now → aim for under 10%`, p.wide < 0.1)
-  if (/moving earlier|first to the shuttle/.test(title) && p.move != null && groupAvg.move != null) return t(`Moving in rallies: ${p.move.toFixed(2)} m/s now → aim for ${groupAvg.move.toFixed(2)} m/s (the group's average)`, p.move >= groupAvg.move)
-  if (/net when you can|own the net/.test(title) && p.net != null) { const goal = Math.max(groupAvg.net ?? 0.15, p.net + 0.05); return t(`Time near the net: ${r(p.net)} now → aim for ${r(goal)}`, p.net >= (groupAvg.net ?? 0.15)) }
-  if (/Lift less|flatter shot/.test(title) && p.lift != null) return t(`Clears and lifts: ${r(p.lift)} of your shots now → aim for under 30%`, p.lift < 0.3)
-  if (/smash from the back|Attack more from the back/.test(title) && p.smashBack != null) return t(`Smashes from the back: ${r(p.smashBack)} now → aim for 40%`, p.smashBack >= 0.4)
-  return null
-}
+const target = (title: string, p: Profile) => stepTarget(title, p, groupAvg)
 const out = [...byPlayer.entries()].map(([name, reps]) => {
   // A tip that shows up in several parts is a pattern, not a one-off.
   const groups = new Map<string, { kind: string; title: string; parts: (CoachTip & { video: string })[] }>()

@@ -175,9 +175,17 @@ export function traits(name: string, profiles: Record<string, Profile>, rated: R
   const p = profiles[name], r = rated[name] ?? {}
   const avg = average(Object.values(profiles))
   const list = (Object.entries(r) as [SkillKey, number][]).map(([key, score]) => ({ key, label: skillLabel(key), score, detail: detail(key, p, avg) }))
+  // A rank alone can rest on a tiny difference (0.76 vs 0.78 m/s): call it a strength or
+  // weakness only when the player is at least 10% away from the group average.
+  const clear = (k: SkillKey) => {
+    const s = SKILLS.find((x) => x.key === k)!
+    const v = s.from(p), a = s.from(avg)
+    if (v == null || a == null) return false
+    return Math.abs(v - a) >= Math.max(Math.abs(a) * 0.1, k === "spacing" ? 0.03 : 0.01)
+  }
   return {
-    strengths: list.filter((x) => x.score >= 60).sort((a, b) => b.score - a.score).slice(0, 3),
-    weaknesses: list.filter((x) => x.score <= 40).sort((a, b) => a.score - b.score).slice(0, 3),
+    strengths: list.filter((x) => x.score >= 60 && clear(x.key)).sort((a, b) => b.score - a.score).slice(0, 3),
+    weaknesses: list.filter((x) => x.score <= 40 && clear(x.key)).sort((a, b) => a.score - b.score).slice(0, 3),
     all: list,
   }
 }
@@ -234,7 +242,7 @@ export function gamePlan(opp: [string, string], profiles: Record<string, Profile
   const [x, y] = opp
   if (Math.abs(score(x) - score(y)) >= 12) {
     const weak = score(x) < score(y) ? x : y, strong = weak === x ? y : x
-    target = { kind: "target", title: `Play 2-on-1 to ${weak}`, why: `${weak} scores lower than ${strong} across movement, net play, attack and smash on these videos. Send most shots their way and keep ${strong} out of the rally.` }
+    target = { kind: "target", title: `Play 2-on-1 to ${weak}`, why: `${weak} scores lower than ${strong} across movement, net play, attack and smash in this analysis. Send most shots their way and keep ${strong} out of the rally.` }
   }
   for (const n of opp) {
     const p = profiles[n], r = rated[n] ?? {}
@@ -284,4 +292,80 @@ export function weaknessStep(key: SkillKey, p: Profile, avg: Profile): Step | nu
     case "spacing":
       return { concept: "spacing", title: "Keep the right distance from your partner", why: "You end up too close to (or too far from) your partner more than others do, which leaves part of the court open.", drill: "Rotation drill: attack → front-back, the moment you lift → side-by-side. Call 'mine/yours' on every middle shuttle.", target: p.close != null ? `Under 1.3 m from your partner: ${r(p.close)} now → aim for under 6%` : null }
   }
+}
+
+/** "now → aim for" for a coach tip, and whether the player already meets it. */
+export function stepTarget(title: string, p: Profile, avg: Profile): { text: string; met: boolean } | null {
+  const r = (x: number | null) => (x == null ? "?" : `${Math.round(x * 100)}%`)
+  const t = (text: string, met: boolean) => ({ text, met })
+  switch (conceptOf(title)) {
+    case "spacing":
+      if (/gap between you/i.test(title) && p.wide != null) return t(`Over 5.5 m from your partner: ${r(p.wide)} now → aim for under 10%`, p.wide < 0.1)
+      return p.close != null ? t(`Under 1.3 m from your partner: ${r(p.close)} of the time now → aim for under 6%`, p.close < 0.06) : null
+    case "movement":
+      return p.move != null && avg.move != null ? t(`Moving in rallies: ${p.move.toFixed(2)} m/s now → aim for ${avg.move.toFixed(2)} m/s (the group's average)`, p.move >= avg.move) : null
+    case "net": {
+      if (p.net == null) return null
+      const goal = Math.max(avg.net ?? 0.15, p.net + 0.05)
+      return t(`Time near the net: ${r(p.net)} now → aim for ${r(goal)}`, p.net >= (avg.net ?? 0.15))
+    }
+    case "attack":
+      return p.lift != null ? t(`Clears and lifts: ${r(p.lift)} of your shots now → aim for under 30%`, p.lift < 0.3) : null
+    case "smash":
+      return p.smashBack != null ? t(`Smashes from the back: ${r(p.smashBack)} now → aim for 40%`, p.smashBack >= 0.4) : null
+    case "pace":
+      return p.smashPace != null && avg.smashPace != null ? t(`Smash reaches the other side in ${p.smashPace.toFixed(2)} s now → aim for ${avg.smashPace.toFixed(2)} s`, p.smashPace <= avg.smashPace) : null
+  }
+  return null
+}
+
+export interface PlanStep {
+  title: string
+  why: string
+  evidence: string
+  drill?: string
+  target: string | null
+  moments: { t: number; label: string }[]
+  /** Came from the coach's reading of the clip (has moments), or from the player's weak areas. */
+  from: "clip" | "profile"
+}
+
+/**
+ * Up to 3 practice steps: the coach's "work on" tips (minus any whose target the
+ * player already meets, one per concept), then the weakest areas not yet covered.
+ */
+export function practicePlan(
+  improve: { title: string; why: string; evidence: string; drill?: string; moments: { t: number; label: string }[] }[],
+  name: string,
+  profiles: Record<string, Profile>,
+  rated: ReturnType<typeof ratings>
+): PlanStep[] {
+  const p = profiles[name], avg = average(Object.values(profiles))
+  const steps: (PlanStep & { concept: string | null })[] = []
+  for (const tip of improve) {
+    const goal = stepTarget(tip.title, p, avg)
+    if (goal?.met) continue
+    const concept = conceptOf(tip.title)
+    if (concept && steps.some((s) => s.concept === concept)) continue
+    steps.push({ ...tip, target: goal?.text ?? null, from: "clip", concept })
+  }
+  for (const w of traits(name, profiles, rated).weaknesses) {
+    if (steps.length >= 3) break
+    const s = weaknessStep(w.key, p, avg)
+    if (!s || steps.some((x) => x.concept === s.concept)) continue
+    steps.push({ title: s.title, why: s.why, evidence: `${w.detail}.`, drill: s.drill, target: s.target, moments: [], from: "profile", concept: s.concept })
+  }
+  return steps.slice(0, 3).map((x) => ({ title: x.title, why: x.why, evidence: x.evidence, drill: x.drill, target: x.target, moments: x.moments, from: x.from }))
+}
+
+/** Everything the coach needs for one analysed clip: profiles and ranks of the players in it. */
+export function scoutClip(session: Session, result: AnalysisResult) {
+  const slots = session.settings.format === "doubles" ? 2 : 1
+  const keys: { side: Side; slot: number; name: string }[] = []
+  for (const side of ["near", "far"] as Side[]) for (let s = 0; s < slots; s++) keys.push({ side, slot: s, name: session.settings.players[side][s]?.name || `${side} ${s + 1}` })
+  // Names can repeat ("Near 1" left unnamed twice is impossible, but guard anyway).
+  const id = (k: { side: Side; slot: number }) => keys.find((x) => x.side === k.side && x.slot === k.slot)!.name
+  const profiles: Record<string, Profile> = {}
+  for (const k of keys) profiles[k.name] = profile(playerCounts(session, result, k.side, k.slot))
+  return { keys, id, profiles, rated: ratings(profiles) }
 }
