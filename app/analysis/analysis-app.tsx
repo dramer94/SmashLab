@@ -8,6 +8,7 @@ import { VideoReview } from "@/components/analysis/video-review"
 import { EffectsPanel } from "@/components/analysis/effects-panel"
 import { SaveShareCard } from "@/components/analysis/save-share"
 import { CoachPanel } from "@/components/analysis/coach-panel"
+import { RecognisePlayers } from "@/components/analysis/recognise-players"
 import { loadBrand, saveBrand, withDefaults, type Brand } from "@/lib/analysis/effects"
 import { CourtMap, PlayersTable, RallyList, ShotTypeChart, SummaryTiles } from "@/components/analysis/results-panels"
 import { decodeAudio, detectOnsets, MIN_CANDIDATE_RISE_DB, onsetScore } from "@/lib/analysis/audio"
@@ -477,6 +478,7 @@ export function AnalysisApp() {
               </div>
             </div>
             <div className="space-y-6">
+              <RecognisePlayers session={session} videoUrl={videoUrl} update={update} />
               <SettingsPanel session={session} update={update} />
               <SaveShareCard session={session} result={result} update={update} />
             </div>
