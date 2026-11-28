@@ -37,6 +37,17 @@ for p in players:
         "photo": f"p/{p['name'].lower()}.jpg" if photos and os.path.exists(os.path.join(photos, p["name"].lower() + ".jpg")) else None,
         "clips": [{"src": f"clips/{c['id']}.mp4", "title": c["title"], "label": c["label"], "kind": c["kind"]} for c in mine],
     })
+# Full parts (render-full.sh): lab-data/full-jobs.txt lists id, video, session, from, to, names.
+data["full"] = []
+jobs = os.path.join(os.path.dirname(sys.argv[2]), "full-jobs.txt")
+if os.path.exists(jobs):
+    for line in open(jobs):
+        fid, video, _, a, b, names = line.rstrip("\n").split("\t")
+        if not os.path.exists(os.path.join(out, "full", fid + ".mp4")): continue
+        n = json.loads(names)
+        mm = lambda x: f"{int(float(x)) // 60}:{int(float(x)) % 60:02d}"
+        data["full"].append({"src": f"full/{fid}.mp4", "title": f"{video} {mm(a)}–{mm(b)}",
+                             "teams": f"{n['far0']} / {n['far1']}  vs  {n['near0']} / {n['near1']}", "players": list(n.values())})
 blob = json.dumps(data, separators=(",", ":")).replace("<", "\\u003c")
 open(os.path.join(out, "index.html"), "w").write(tpl.replace("__DATA__", blob))
 print(f"{len(data['players'])} players, {sum(len(p['clips']) for p in data['players'])} clips, {len(blob)//1024} KB data")

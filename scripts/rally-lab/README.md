@@ -46,4 +46,13 @@ npx tsx plan-clips.ts lab-data/coach.json > lab-data/clips.json
 python3 build-report.py lab-data/coach.json lab-data/clips.json report-template.html lab-data/report lab-data/report/p
 ```
 
+**Check who's who before building reports.** Partners in similar tops get swapped by the
+tracker. `npx tsx body-boxes.ts s.json bb.json && python3 id-sheet.py VIDEO.MOV bb.json far sheet.png 4`
+shows slot 0 (top) and slot 1 every 4 s; mark the wrong times and fix with
+`python3 swap-at.py s.json s.fixed.json far=56,62 null:far0=80` (swaps or blanks whole stretches
+between close encounters). `fix-identities-face.py` tries this automatically from faces, but on
+this footage it was only ~85% right, so check by eye.
+
+Full parts: `cd lab-data && ../render-full.sh full-jobs.txt report/full` (960x540, ~8 MB per 5 min).
+
 `lab-data/report/` holds faces and game footage: share it privately, never commit it.

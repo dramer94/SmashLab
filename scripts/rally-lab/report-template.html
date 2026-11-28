@@ -74,7 +74,14 @@ tr:last-child td{border-bottom:none}
 ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;color:var(--muted)}
 ul b{color:var(--fg)}
 .empty{color:var(--muted);font-size:14px}
-@media (max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}.stage{position:static}.map-row{grid-template-columns:minmax(0,1fr)}}
+.full{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;align-items:start}
+.parts-list{display:flex;flex-direction:column;gap:6px}
+.part{display:flex;flex-direction:column;gap:2px;text-align:left;background:var(--panel);border:1px solid var(--line);color:var(--fg);padding:8px 12px;cursor:pointer;font:inherit}
+.part b{font:700 13px var(--mono)}
+.part small{font-size:12px;color:var(--muted)}
+.part[aria-pressed="true"]{border-color:var(--cyan);box-shadow:0 0 0 1px var(--cyan) inset}
+.part.mine b::after{content:" · YOU'RE IN THIS";color:var(--lime);font-weight:600}
+@media (max-width:860px){.full{grid-template-columns:minmax(0,1fr)}.hero{grid-template-columns:minmax(0,1fr)}.stage{position:static}.map-row{grid-template-columns:minmax(0,1fr)}}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
 </style>
 
@@ -94,6 +101,15 @@ ul b{color:var(--fg)}
       <p class="verdict" id="verdict"></p>
       <div class="stats" id="stats"></div>
       <div class="mix"><span class="lbl">Shot mix</span><div class="bar" id="bar" role="img"></div><div class="legend" id="legend"></div></div>
+    </div>
+  </section>
+
+  <section style="display:flex;flex-direction:column;gap:12px" id="fullsec">
+    <h2>Full videos</h2>
+    <p class="muted" style="margin:0;font-size:14px">Every analysed part with the overlay on, 5 minutes each. Parts with this player come first.</p>
+    <div class="full">
+      <div class="screen"><video id="fullvid" controls playsinline muted preload="none"></video></div>
+      <div class="parts-list" id="fulllist"></div>
     </div>
   </section>
 
@@ -147,6 +163,12 @@ function render(name){
   p.clips.forEach(c=>mo.append(el("button",{type:"button",class:"moment "+c.kind,"data-src":c.src,"aria-pressed":"false",onclick:e=>playClip(c,e.currentTarget)},el("b",{},c.title),el("small",{},c.label))));
   if(p.clips.length){const v=$("vid");v.src=p.clips[0].src;v.dataset.src=p.clips[0].src;$("cap").textContent=p.clips[0].label;mo.firstChild.setAttribute("aria-pressed","true")}
   else{$("vid").removeAttribute("src");$("cap").textContent="No clip for this player"}
+  // Full videos: this player's parts first.
+  const fl=$("fulllist");fl.textContent="";
+  const full=[...D.full].sort((a,b)=>(b.players.includes(p.name)-a.players.includes(p.name)));
+  const pick=f=>{const v=$("fullvid");v.src=f.src;document.querySelectorAll(".part").forEach(x=>x.setAttribute("aria-pressed",String(x.dataset.src===f.src)))};
+  full.forEach(f=>fl.append(el("button",{type:"button",class:"part"+(f.players.includes(p.name)?" mine":""),"data-src":f.src,"aria-pressed":"false",onclick:()=>{pick(f);$("fullvid").play().catch(()=>{})}},el("b",{},f.title),el("small",{},f.teams))));
+  if(full.length)pick(full[0]);
   // Tips
   const tipCard=(t,kind)=>{
     const c=el("div",{class:"card "+kind});

@@ -25,7 +25,7 @@ const FPS = Number(process.env.FPS || 25), W = 1280, H = 720
     window.fx = { ...SL.DEFAULT_EFFECTS, theme, autoReplay: false, endCard: false, watermark: false, showBrand: false, focus: focus ? { side: focus.slice(0, -1), slot: Number(focus.slice(-1)) } : null }
     window.focusKey = focus
   }, { session, theme, focus: process.env.FOCUS || null })
-  const ff = spawn('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'image2pipe', '-framerate', String(FPS), '-i', '-', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '26', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out], { stdio: ['pipe', 'inherit', 'inherit'] })
+  const ff = spawn('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'image2pipe', '-framerate', String(FPS), '-i', '-', ...(process.env.OUT_W ? ['-vf', `scale=${process.env.OUT_W}:-2`] : []), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', process.env.CRF || '26', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out], { stdio: ['pipe', 'inherit', 'inherit'] })
   const t0 = Number(from), t1 = Number(to)
   for (let t = t0; t <= t1; t += 1 / FPS) {
     const jpg = await p.evaluate(async (t) => {
