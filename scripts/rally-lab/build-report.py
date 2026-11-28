@@ -18,7 +18,9 @@ data = {"players": [], "notes": [
     "Each tip is a pattern only when it shows up in several parts.|A tip seen in 1 part is something to watch for, not a clear fault.",
     "Hits are found from sound.|In a noisy hall about 3 in 4 hits are caught during rallies; shot counts and the shot mix are estimates.",
     "Who hit a shot is the weakest part in doubles.|Some of your shots may be credited to your partner and the other way round. Check the clips before acting on shot advice.",
-    "Speeds are estimates|from where the players stood, not from a speed gun.",
+    "Smash pace is a comparison, not a speed.|It is how long the shuttle took to reach the other side; km/h can't be measured reliably from a phone at the net post.",
+    "Skill bars rank you against the other 9 players in these videos,|not against club or national standards.",
+    "Partner and opponent plans come from the same numbers.|They are starting points to try in your next game, not certainties.",
     "Errors and winners are left out|because who won each rally hasn't been set.",
 ]}
 for p in players:
@@ -29,11 +31,14 @@ for p in players:
     if p["totals"]["shots"] < 15:
         notes.append(f"Only {p['totals']['shots']} shots were credited to you,|so the shot advice is thin.")
     imp = p["improve"][0] if p["improve"] else None
-    keep = p["strengths"][0] if p["strengths"] else None
-    head = (f"Main thing to work on: {imp['title'].lower()}." if imp else "Nothing stood out to fix.") + (f" Keep doing: {keep['title'].lower()}." if keep else "")
+    PHRASE = {"movement": "getting around the court", "net": "net play", "attack": "keeping the shuttle down", "smash": "smashing often", "pace": "a fast smash", "spacing": "spacing with your partner"}
+    strong = [PHRASE[t["key"]] for t in p["traits"]["strengths"][:2]]
+    head = (f"Strongest at {' and '.join(strong)}. " if strong else "") + (f"First thing to work on: {imp['title'].lower()}." if imp else "Nothing clear to fix in these videos.")
+    if p.get("thin"): head = "Too little of your play was tracked to judge much. " + head
     data["players"].append({
         "name": p["name"], "videos": p["videos"], "parts": p["parts"], "totals": p["totals"], "heat": p["heat"],
         "improve": p["improve"], "strengths": p["strengths"], "headline": head, "notes": notes,
+        "skills": p["skills"], "traits": p["traits"], "partners": p["partners"], "opponents": p["opponents"], "thin": p.get("thin", False),
         "photo": f"p/{p['name'].lower()}.jpg" if photos and os.path.exists(os.path.join(photos, p["name"].lower() + ".jpg")) else None,
         "clips": [{"src": f"clips/{c['id']}.mp4", "title": c["title"], "label": c["label"], "kind": c["kind"]} for c in mine],
     })

@@ -5,6 +5,7 @@
 import { readFileSync, writeFileSync } from "node:fs"
 import { buildResult, SHOT_LABELS } from "../../lib/analysis/engine.ts"
 import { coachReport, type CoachTip } from "../../lib/analysis/coach.ts"
+import { addCounts, emptyCounts, gamePlan, partnerPlan, playerCounts, profile, ratings, traits, average, conceptOf, weaknessStep, type Counts, type Profile } from "../../lib/analysis/scout.ts"
 import type { Session, Side } from "../../lib/analysis/types.ts"
 
 type Part = { file: string; video: string; names: Record<string, string> }
@@ -32,6 +33,9 @@ interface PartReport {
   rallies: number
 }
 const byPlayer = new Map<string, PartReport[]>()
+const counts = new Map<string, Counts>()
+const partners = new Map<string, Set<string>>()
+const opponents = new Map<string, Set<string>>() // "A|B" pairs faced
 
 for (const part of parts) {
   const session: Session = JSON.parse(readFileSync(part.file, "utf8"))
@@ -43,6 +47,12 @@ for (const part of parts) {
     const side = key.slice(0, -1) as Side
     const slot = Number(key.slice(-1))
     const rep = coachReport(session, result, side, slot)
+    counts.set(name, addCounts(counts.get(name) ?? emptyCounts(), playerCounts(session, result, side, slot)))
+    const other = side === "near" ? "far" : "near"
+    const mate = part.names[`${side}${1 - slot}`]
+    if (mate) partners.set(name, (partners.get(name) ?? new Set()).add(mate))
+    const opp = [part.names[`${other}0`], part.names[`${other}1`]].filter(Boolean).sort().join("|")
+    if (opp) opponents.set(name, (opponents.get(name) ?? new Set()).add(opp))
     const mine = result.shots.filter((s) => s.side === side && s.playerIndex === slot && s.type !== "serve")
     const byType: Record<string, number> = {}
     for (const s of mine) byType[s.type] = (byType[s.type] ?? 0) + 1
@@ -53,7 +63,7 @@ for (const part of parts) {
     // Highlights: this player's smashes (fastest first), else their attacking shots.
     const smashes = mine.filter((s) => s.type === "smash").sort((a, b) => (b.speedKmh ?? 0) - (a.speedKmh ?? 0))
     const attack = mine.filter((s) => ["drive", "push", "drop", "net"].includes(s.type))
-    const highlights = (smashes.length ? smashes : attack).slice(0, 2).map((s) => ({ t: s.t - 2, label: `${SHOT_LABELS[s.type]}${s.speedKmh && s.speedKmh <= MAX_KMH ? ` ~${s.speedKmh} km/h` : ""} · ${part.video} ${mmss(s.t)}`, ...where }))
+    const highlights = (smashes.length ? smashes : attack).slice(0, 2).map((s) => ({ t: s.t - 2, label: `${SHOT_LABELS[s.type]} · ${part.video} ${mmss(s.t)}`, ...where }))
     // Where they stood during rallies, every 0.5 s, turned so their half is always the bottom one.
     const inRally = (t: number) => result.rallies.some((r) => t >= r.start - 0.3 && t <= r.end + 0.6)
     const heat: [number, number][] = []
@@ -83,6 +93,21 @@ for (const part of parts) {
   }
 }
 
+const profiles: Record<string, Profile> = Object.fromEntries([...counts].map(([n, c]) => [n, profile(c)]))
+const rated = ratings(profiles)
+const groupAvg = average(Object.values(profiles))
+// What to aim for next time, for the coach's "work on" tips.
+const target = (title: string, p: Profile): { text: string; met: boolean } | null => {
+  const r = (x: number | null) => (x == null ? "?" : `${Math.round(x * 100)}%`)
+  const t = (text: string, met: boolean) => ({ text, met })
+  if (/partner space/.test(title) && p.close != null) return t(`Under 1.3 m from your partner: ${r(p.close)} of the time now → aim for under 6%`, p.close < 0.06)
+  if (/gap between you/.test(title) && p.wide != null) return t(`Over 5.5 m from your partner: ${r(p.wide)} now → aim for under 10%`, p.wide < 0.1)
+  if (/moving earlier|first to the shuttle/.test(title) && p.move != null && groupAvg.move != null) return t(`Moving in rallies: ${p.move.toFixed(2)} m/s now → aim for ${groupAvg.move.toFixed(2)} m/s (the group's average)`, p.move >= groupAvg.move)
+  if (/net when you can|own the net/.test(title) && p.net != null) { const goal = Math.max(groupAvg.net ?? 0.15, p.net + 0.05); return t(`Time near the net: ${r(p.net)} now → aim for ${r(goal)}`, p.net >= (groupAvg.net ?? 0.15)) }
+  if (/Lift less|flatter shot/.test(title) && p.lift != null) return t(`Clears and lifts: ${r(p.lift)} of your shots now → aim for under 30%`, p.lift < 0.3)
+  if (/smash from the back|Attack more from the back/.test(title) && p.smashBack != null) return t(`Smashes from the back: ${r(p.smashBack)} now → aim for 40%`, p.smashBack >= 0.4)
+  return null
+}
 const out = [...byPlayer.entries()].map(([name, reps]) => {
   // A tip that shows up in several parts is a pattern, not a one-off.
   const groups = new Map<string, { kind: string; title: string; parts: (CoachTip & { video: string })[] }>()
@@ -111,7 +136,23 @@ const out = [...byPlayer.entries()].map(([name, reps]) => {
   for (const r of reps) for (const [k, v] of Object.entries(r.byType)) byType[k] = (byType[k] ?? 0) + v
   const smash = reps.flatMap((r) => r.smashKmh)
   const strengths = ranked.filter((t) => t.kind === "strength").slice(0, 3)
-  const improve = ranked.filter((t) => t.kind === "improve").slice(0, 3)
+  // Drop a tip from one part when all their videos together already meet its target.
+  const improve = ranked.filter((t) => t.kind === "improve")
+    .map((t) => ({ ...t, goal: target(t.title, profiles[name]) }))
+    .filter((t) => !t.goal?.met)
+    .map(({ goal, ...t }) => ({ ...t, target: goal?.text ?? null, concept: conceptOf(t.title) }))
+    .filter((t, i, a) => !t.concept || a.findIndex((x) => x.concept === t.concept) === i)
+  const tr = traits(name, profiles, rated)
+  // Fill the plan from their weakest areas across all videos, skipping what a tip already covers.
+  for (const w of tr.weaknesses) {
+    if (improve.length >= 3) break
+    const step = weaknessStep(w.key, profiles[name], groupAvg)
+    if (!step || improve.some((t) => t.concept === step.concept)) continue
+    improve.push({ kind: "improve", title: step.title, seenIn: 0, ofParts: reps.length, relative: true, evidence: `Across all your videos: ${w.detail}.`, why: step.why, drill: step.drill, moments: [], score: 0, target: step.target, concept: step.concept })
+  }
+  improve.splice(3)
+  const mates = [...(partners.get(name) ?? [])].map((m) => ({ name: m, plan: partnerPlan(name, m, profiles, rated) }))
+  const opps = [...(opponents.get(name) ?? [])].map((pair) => ({ pair: pair.split("|"), ...gamePlan(pair.split("|") as [string, string], profiles, rated) }))
   return {
     name,
     videos: [...new Set(reps.map((r) => r.video))],
@@ -122,8 +163,7 @@ const out = [...byPlayer.entries()].map(([name, reps]) => {
       shots: reps.reduce((a, r) => a + r.shots, 0),
       byType: Object.fromEntries(Object.entries(byType).map(([k, v]) => [SHOT_LABELS[k as keyof typeof SHOT_LABELS] ?? k, v])),
       smashes: byType.smash ?? 0,
-      smashesTimed: smash.length,
-      avgSmashKmh: smash.length ? Math.round(smash.reduce((a, b) => a + b, 0) / smash.length) : null,
+      smashPace: profiles[name].smashPace,
       distanceM: Math.round(reps.reduce((a, r) => a + r.distanceM, 0)),
     },
     summary: improve.length
@@ -131,6 +171,12 @@ const out = [...byPlayer.entries()].map(([name, reps]) => {
       : strengths.length ? `Nothing stood out to fix. Keep doing: ${strengths[0].title.toLowerCase()}.` : "Not enough tracked play to give advice.",
     strengths,
     improve,
+    skills: tr.all,
+    traits: { strengths: tr.strengths, weaknesses: tr.weaknesses },
+    partners: mates,
+    opponents: opps,
+    profile: profiles[name],
+    thin: profiles[name].shots < 15,
   }
 })
 writeFileSync(outPath, JSON.stringify(out, null, 2))
