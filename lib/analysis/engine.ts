@@ -247,6 +247,20 @@ export function buildResult(session: Session): AnalysisResult {
     if (prev && r.t - prev.t <= settings.rallyGapS && !cutBetween(prev.t, r.t)) g.push(r)
     else groups.push([r])
   }
+  // User fixes from the rally-end tap sheet: "play went on" joins a group into
+  // the one before it; "not a rally" drops that group's heard (auto) shots.
+  if (session.rallyFixes) {
+    const join = new Set(session.rallyFixes.join ?? [])
+    const notRally = new Set(session.rallyFixes.notRally ?? [])
+    const fixed: Raw[][] = []
+    for (const g of groups) {
+      const kept = notRally.has(g[0].id) ? g.filter((r) => r.manual) : g
+      if (!kept.length) continue
+      if (join.has(g[0].id) && fixed.length) fixed[fixed.length - 1].push(...kept)
+      else fixed.push(kept)
+    }
+    groups.splice(0, groups.length, ...fixed)
+  }
 
   // Which side hit first, from manual pins or from loudness (near hits are louder).
   const evidence = groups.map((g) => {
@@ -330,7 +344,14 @@ export function buildResult(session: Session): AnalysisResult {
     const landing = findLanding(session, last.t, nextRaw ? nextRaw.t : null)
     // Landed in on the receiver's side: the hitter wins; out: the receiver wins.
     const landingWinner: Side | null = landing ? (landing.in ? last.side : other(last.side)) : null
-    if (session.winners[id]) { winner = session.winners[id]; winnerSource = "manual" }
+    const ending = session.endings?.[id]
+    if (ending?.lastBy) {
+      last.side = ending.lastBy.side
+      last.playerIndex = ending.lastBy.playerIndex
+      last.pos = positionAt(track, last.side, last.playerIndex, last.t)
+    }
+    if (ending?.winner) { winner = ending.winner; winnerSource = "ending" }
+    else if (session.winners[id]) { winner = session.winners[id]; winnerSource = "manual" }
     else if (landingWinner && !landing!.close) { winner = landingWinner; winnerSource = "landing" }
     else if (nextEv) { winner = nextEv.side; winnerSource = "next-serve" }
     else { winner = last.side; winnerSource = "last-hitter" }
@@ -347,6 +368,7 @@ export function buildResult(session: Session): AnalysisResult {
       serverSource,
       winner,
       winnerSource,
+      ending,
       landing,
       scoreAfter: { ...score },
     })

@@ -295,7 +295,7 @@ export function coachReport(session: Session, result: AnalysisResult, side: Side
   // ---- How rallies end on your shot ---------------------------------------
   // Only rallies whose winner is known (set by the user or the shuttle was seen
   // landing): otherwise the app assumes the last hitter won, which says nothing.
-  const known = result.rallies.filter((r) => r.winnerSource === "manual" || r.winnerSource === "landing")
+  const known = result.rallies.filter((r) => r.winnerSource === "ending" || r.winnerSource === "manual" || r.winnerSource === "landing")
   const endings = known.filter((r) => {
     const last = r.shots[r.shots.length - 1]
     return r.shots.length >= 2 && last.side === side && (!doubles || last.playerIndex === slot)
