@@ -1,11 +1,12 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { ChevronLeft, ChevronRight, Download, Film, Pause, Play, Plus, Trash2 } from "lucide-react"
+import { ChevronLeft, ChevronRight, Download, Film, Pause, Play, Plus, Smartphone, Trash2, Tv } from "lucide-react"
 import { buildOverlayModel, drawOverlay, REPLAY_AFTER, REPLAY_BEFORE, REPLAY_RATE, SIDE_COLORS, type OverlayOptions } from "@/lib/analysis/overlay"
 import { SHOT_LABELS } from "@/lib/analysis/engine"
 import { fmtKmh, roundKmh } from "@/lib/analysis/speed"
-import { SHOT_TYPES, type AnalysisResult, type Session, type Shot, type ShotEdit, type Side } from "@/lib/analysis/types"
+import { verticalFrame, type HudFrame, type Rect } from "@/lib/analysis/telemetry"
+import { SHOT_TYPES, type AnalysisResult, type Rally, type Session, type Shot, type ShotEdit, type Side } from "@/lib/analysis/types"
 import { drawEndCard, END_CARD_S, focusView, playCrowd, playHit, replayIds, type Brand, type Effects } from "@/lib/analysis/effects"
 
 /** One shared audio context for sound effects (created on first use, after a click). */
@@ -17,6 +18,31 @@ function getAudio(): AudioContext | null {
   if (!audioCtx) audioCtx = new AC()
   if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {})
   return audioCtx
+}
+
+/** "Download for social": a short clip in a phone-ready shape, always with the telemetry HUD. */
+type SocialFormat = "16x9" | "9x16"
+interface SocialJob { from: number; to: number; format: SocialFormat; name: string }
+/** Longest social clip, seconds. */
+const SOCIAL_MAX_S = 60
+/** Output sizes: 1080p landscape, or 1080×1920 for Reels / TikTok / Shorts. */
+const SOCIAL_SIZE: Record<SocialFormat, [number, number]> = { "16x9": [1920, 1080], "9x16": [1080, 1920] }
+
+/** Recorder formats, best first: H.264 MP4 (Safari / iOS, Chrome 126+; the High-profile level-4 string first so 1080p is allowed), else WebM. */
+const RECORD_TYPES = [
+  "video/mp4;codecs=avc1.640028,mp4a.40.2",
+  "video/mp4;codecs=avc1.42E01F,mp4a.40.2",
+  "video/mp4;codecs=avc1,mp4a.40.2",
+  "video/mp4;codecs=avc1,mp4a",
+  "video/mp4",
+  "video/webm;codecs=vp9,opus",
+  "video/webm;codecs=vp8,opus",
+  "video/webm",
+]
+
+function ymd(ms: number) {
+  const d = new Date(ms)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
 }
 
 function fmt(t: number) {
@@ -60,7 +86,7 @@ export function VideoReview({
   const [rate, setRate] = useState(1)
   const [opts, setOpts] = useState<OverlayOptions>({ courtLines: false, miniMap: true, labels: true, shuttle: true })
   const [exporting, setExporting] = useState<number | null>(null)
-  const [exportUrl, setExportUrl] = useState<{ url: string; ext: string } | null>(null)
+  const [exportUrl, setExportUrl] = useState<{ url: string; ext: string; name: string } | null>(null)
   const [exportError, setExportError] = useState<string | null>(null)
   const exportStop = useRef<(() => void) | null>(null)
   /** Shot being previewed in slow motion in the player, if any. */
@@ -223,7 +249,8 @@ export function VideoReview({
     return () => window.removeEventListener("keydown", onKey)
   }, [toggle, jump, onAddShot, onEditShot, onSelect, selected, t, readOnly])
 
-  const startExport = async () => {
+  /** Records the overlay video: the whole clip (job = null) or a short social clip. */
+  const startExport = async (job: SocialJob | null = null) => {
     const v = videoRef.current
     if (!v || typeof MediaRecorder === "undefined") {
       setExportError("This browser cannot record video. Try Chrome or Edge on a computer.")
@@ -232,9 +259,11 @@ export function VideoReview({
     setExportError(null)
     if (exportUrl) URL.revokeObjectURL(exportUrl.url)
     setExportUrl(null)
+    const [OW, OH] = job ? SOCIAL_SIZE[job.format] : [cw, ch]
+    const fxRec: Effects = job ? { ...effects, theme: "telemetry", focus: null } : effects
     const canvas = document.createElement("canvas")
-    canvas.width = cw
-    canvas.height = ch
+    canvas.width = OW
+    canvas.height = OH
     const ctx = canvas.getContext("2d")!
     const stream = canvas.captureStream(30)
     // Audio: the clip's own sound plus synthesised effects, mixed in Web Audio.
@@ -255,25 +284,17 @@ export function VideoReview({
       mixOut = fxBus
       dest.stream.getAudioTracks().forEach((tr) => stream.addTrack(tr))
     }
-    const types = [
-      "video/mp4;codecs=avc1.42E01F,mp4a.40.2",
-      "video/mp4;codecs=avc1,mp4a",
-      "video/mp4",
-      "video/webm;codecs=vp9,opus",
-      "video/webm;codecs=vp8,opus",
-      "video/webm",
-    ]
-    const mime = types.find((m) => MediaRecorder.isTypeSupported(m)) ?? ""
-    const rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 6_000_000 } : undefined)
+    const mime = RECORD_TYPES.find((m) => MediaRecorder.isTypeSupported(m)) ?? ""
+    const rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: job ? 8_000_000 : 6_000_000 } : undefined)
     const chunks: Blob[] = []
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data)
 
     // The recording plan: the clip in order, with slow-motion replays of the
     // chosen shots inserted just after each rally ends.
     type Seg = { from: number; to: number; rate: number; replay: Shot | null }
-    const plan: Seg[] = []
-    let cursor = start
-    for (const r of result.rallies) {
+    const plan: Seg[] = job ? [{ from: job.from, to: job.to, rate: 1, replay: null }] : []
+    let cursor = job ? end : start
+    for (const r of job ? [] : result.rallies) {
       const reps = r.shots.filter((x) => replays.ids.has(x.id))
       const at = Math.min(end, r.end + 0.8)
       if (!reps.length || at <= cursor) continue
@@ -284,7 +305,7 @@ export function VideoReview({
       cursor = at
     }
     if (cursor < end) plan.push({ from: cursor, to: end, rate: 1, replay: null })
-    const endS = effects.endCard ? END_CARD_S : 0
+    const endS = effects.endCard && !job ? END_CARD_S : 0
     const totalS = plan.reduce((a, g) => a + (g.to - g.from) / g.rate, 0) + endS
     let doneS = 0
 
@@ -302,7 +323,8 @@ export function VideoReview({
       stream.getTracks().forEach((tr) => tr.stop())
       const type = rec.mimeType || "video/webm"
       const blob = new Blob(chunks, { type })
-      setExportUrl({ url: URL.createObjectURL(blob), ext: type.includes("mp4") ? "mp4" : "webm" })
+      const ext = type.includes("mp4") ? "mp4" : "webm"
+      setExportUrl({ url: URL.createObjectURL(blob), ext, name: `${job ? job.name : `${session.video.name.replace(/\.[^.]+$/, "")}-smashlab`}.${ext}` })
       setExporting(null)
       exportStop.current = null
     }
@@ -314,7 +336,38 @@ export function VideoReview({
       })
     const kx = vw / cw
     const ky = vh / ch
+    // Social clips: the picture is fitted (16:9) or a moving crop on the players (9:16, over a
+    // blurred, darkened copy of the same frame); the HUD uses the matching telemetry layout.
+    const tiny = document.createElement("canvas")
+    tiny.width = 48
+    tiny.height = 27
+    const aspect = vw / vh
+    const paintSocial = (fmtS: SocialFormat) => {
+      const time = v.currentTime
+      let frame: Rect
+      let hud: HudFrame
+      ctx.fillStyle = "#000"
+      ctx.fillRect(0, 0, OW, OH)
+      if (fmtS === "16x9") {
+        const fw = Math.min(OW, OH * aspect), fh = fw / aspect
+        frame = { x: (OW - fw) / 2, y: (OH - fh) / 2, w: fw, h: fh }
+        hud = { layout: "full", frame, unit: (OW / 960) * effects.size }
+      } else {
+        frame = verticalFrame(model, time, OW, OH, aspect)
+        const cx = (OW / 2 - frame.x) / frame.w
+        const bw = OH * aspect
+        tiny.getContext("2d")!.drawImage(v, 0, 0, tiny.width, tiny.height)
+        ctx.imageSmoothingEnabled = true
+        ctx.drawImage(tiny, Math.max(OW - bw, Math.min(0, OW / 2 - cx * bw)), 0, bw, OH)
+        ctx.fillStyle = "rgba(4,6,13,0.6)"
+        ctx.fillRect(0, 0, OW, OH)
+        hud = { layout: "vertical", frame, unit: (OW / 480) * effects.size }
+      }
+      ctx.drawImage(v, frame.x, frame.y, frame.w, frame.h)
+      drawOverlay(ctx, OW, OH, time, model, opts, { effects: fxRec, brand: brandDraw, hud })
+    }
     const paint = (replay: Shot | null) => {
+      if (job) return paintSocial(job.format)
       const view = focusView(session, effects, model.courtToImage, v.currentTime, cw, ch)
       if (view) ctx.drawImage(v, view.sx * kx, view.sy * ky, view.sw * kx, view.sh * ky, 0, 0, cw, ch)
       else ctx.drawImage(v, 0, 0, cw, ch)
@@ -346,7 +399,7 @@ export function VideoReview({
       })
 
     v.pause()
-    await seekTo(start)
+    await seekTo(plan[0]?.from ?? start)
     paint(null)
     setExporting(0)
     rec.start(1000)
@@ -387,6 +440,33 @@ export function VideoReview({
     stopped = true
     v.playbackRate = rate
     if (rec.state !== "inactive") rec.stop()
+  }
+
+  // ---- Download for social: which part, default the selected (or current) rally ±1 s ----
+  const [socialPick, setSocialPick] = useState<string | null>(null)
+  const [custom, setCustom] = useState({ from: "", to: "" })
+  const autoRally: Rally | null = selected
+    ? result.rallies[selected.rallyIndex] ?? null
+    : result.rallies.find((r) => t <= r.end + 1) ?? result.rallies[result.rallies.length - 1] ?? null
+  const pick = socialPick ?? (autoRally ? String(autoRally.index) : "custom")
+  const pickRally = pick === "custom" ? null : result.rallies[Number(pick)] ?? null
+  const parseT = (x: string) => {
+    const m = x.trim().match(/^(?:(\d+):)?(\d+(?:\.\d+)?)$/)
+    return m ? start + Number(m[1] ?? 0) * 60 + Number(m[2]) : NaN
+  }
+  const social = (() => {
+    const a = pickRally ? pickRally.start - 1 : parseT(custom.from)
+    const b = pickRally ? pickRally.end + 1 : parseT(custom.to)
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return null
+    const from = Math.max(start, a)
+    const to = Math.min(end, b, from + SOCIAL_MAX_S)
+    return to - from >= 1 ? { from, to } : null
+  })()
+  const exportSocial = (format: SocialFormat) => {
+    if (!social) return
+    const day = ymd(session.video.lastModified || session.createdAt || Date.now())
+    const part = pickRally ? `rally${pickRally.index + 1}` : `${Math.floor(social.from - start)}s`
+    void startExport({ ...social, format, name: `smashlab-${day}-${part}-${format}` })
   }
 
   const replayCount = replays.ids.size
@@ -593,15 +673,45 @@ export function VideoReview({
               <Film className="h-4 w-4" /> Preview end card
             </button>
           )}
-          <button type="button" onClick={startExport} disabled={exporting != null} className="inline-flex items-center gap-1.5 rounded-md border border-white/10 px-3 py-1.5 text-sm text-gray-200 hover:bg-white/5 disabled:opacity-50">
+          <button type="button" onClick={() => startExport()} disabled={exporting != null} className="inline-flex items-center gap-1.5 rounded-md border border-white/10 px-3 py-1.5 text-sm text-gray-200 hover:bg-white/5 disabled:opacity-50">
             <Download className="h-4 w-4" /> Record video with overlay
           </button>
           {exportUrl && (
-            <a href={exportUrl.url} download={`${session.video.name.replace(/\.[^.]+$/, "")}-smashlab.${exportUrl.ext}`} className="text-sm font-medium text-blue-400 hover:text-blue-300">
-              Download recorded video
+            <a href={exportUrl.url} download={exportUrl.name} className="text-sm font-medium text-blue-400 hover:text-blue-300">
+              Download {exportUrl.name}
             </a>
           )}
           {exportError && <span className="text-sm text-amber-300">{exportError}</span>}
+          <div className="flex w-full flex-wrap items-center gap-2 rounded-lg border border-white/10 bg-[var(--card)] p-3" data-social>
+            <span className="text-sm font-semibold text-white">Download for social</span>
+            <select
+              value={pick}
+              onChange={(e) => setSocialPick(e.target.value)}
+              disabled={exporting != null}
+              className="rounded-md border border-white/10 bg-[var(--card)] px-2 py-1.5 text-sm text-gray-200"
+              aria-label="Part to download"
+            >
+              {result.rallies.map((r) => (
+                <option key={r.id} value={String(r.index)}>Rally {r.index + 1} ({fmt(r.start - start)}, {Math.round(r.end - r.start)} s)</option>
+              ))}
+              <option value="custom">Custom range</option>
+            </select>
+            {pick === "custom" && (
+              <>
+                <input value={custom.from} onChange={(e) => setCustom({ ...custom, from: e.target.value })} placeholder="from 1:05" aria-label="From (m:ss)" className="w-24 rounded-md border border-white/10 bg-transparent px-2 py-1.5 text-sm text-gray-200" />
+                <input value={custom.to} onChange={(e) => setCustom({ ...custom, to: e.target.value })} placeholder="to 1:30" aria-label="To (m:ss)" className="w-24 rounded-md border border-white/10 bg-transparent px-2 py-1.5 text-sm text-gray-200" />
+              </>
+            )}
+            <button type="button" onClick={() => exportSocial("16x9")} disabled={!social || exporting != null} className="inline-flex items-center gap-1.5 rounded-md border border-white/10 px-3 py-1.5 text-sm text-gray-200 hover:bg-white/5 disabled:cursor-not-allowed disabled:text-gray-500">
+              <Tv className="h-4 w-4" /> Landscape 16:9
+            </button>
+            <button type="button" onClick={() => exportSocial("9x16")} disabled={!social || exporting != null} className="inline-flex items-center gap-1.5 rounded-md border border-white/10 px-3 py-1.5 text-sm text-gray-200 hover:bg-white/5 disabled:cursor-not-allowed disabled:text-gray-500">
+              <Smartphone className="h-4 w-4" /> Vertical 9:16
+            </button>
+            <span className="text-xs text-gray-500">
+              {social ? `${Math.round(social.to - social.from)} s clip with the stats on it (max ${SOCIAL_MAX_S} s). Plays once in real time; made on this device.` : "Type a start and end time (m:ss)."}
+            </span>
+          </div>
           <span className="text-xs text-gray-500">
             Plays the clip once in real time and records it with the overlay and effects as shown above
             {replayCount ? `, with ${replayCount} slow-motion replay${replayCount > 1 ? "s" : ""} after the rallies they belong to` : ""}

@@ -51,3 +51,12 @@ When Amer asks to scan / analyse a club video:
 
 Videos live in Amer's Google Drive "Badminton Video" folder, symlinked into
 `scripts/rally-lab/lab-data/`. Drive can drop local copies: `cat file > /dev/null` first.
+
+## Stats on the video
+
+- One renderer: `lib/analysis/overlay.ts` → `telemetry.ts` (layouts `full`, `compact` < 600 px, `vertical` 9:16;
+  `HudFrame.frame` = where the video frame sits on the canvas, so the homography lines up after crops/letterboxing).
+- Shared page: `components/analysis/stats-canvas.tsx` over `youtube-player.tsx` (clock = YouTube time − `offsetS`,
+  extrapolated between the API's coarse updates). Owner view: `video-review.tsx`, which also records
+  "Download for social" clips (16:9 1920×1080 / 9:16 1080×1920, MP4 H.264+AAC in Chrome and Safari, else WebM, ≤ 60 s).
+- Never draw empty values (0 m, 0.0 km/h, —); shot speeds only via `speed.ts`.

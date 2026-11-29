@@ -212,7 +212,7 @@ export function drawTelemetry(
         ctx.fill()
         ctx.stroke()
         ctx.restore()
-        if (opts.labels) {
+        if (opts.labels && c.x >= 0 && c.x <= W) {
           const headY = c.y - Math.max(40 * u, ppm * 1.85)
           const label = `${side === "far" ? "F" : "N"}${s + 1} · ${name(side, s).toUpperCase()}`
           ctx.font = `700 ${tagFont}px ${MONO}`
@@ -522,13 +522,14 @@ export function hudForBox(cssW: number, size = 1): HudFrame {
 }
 
 /**
- * Where the video goes on a 9:16 canvas: a band showing half the frame's width,
+ * Where the video goes on a 9:16 canvas: a band showing ~70 % of the frame's width
+ * (enough for a doubles court filmed from the side; half the width cut players off),
  * centred on the players (their average position over ±1.5 s, so the crop
  * pans smoothly instead of chasing every step), clamped to the picture.
  */
 export function verticalFrame(model: OverlayModel, t: number, W: number, H: number, videoAspect: number): Rect {
   const { session, courtToImage } = model
-  const fw = W * 2
+  const fw = W * 1.4
   const fh = fw / (videoAspect || 16 / 9)
   let cx = 0.5
   if (courtToImage) {
