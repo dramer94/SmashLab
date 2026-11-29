@@ -253,10 +253,15 @@ export function buildResult(session: Session): AnalysisResult {
     const join = new Set(session.rallyFixes.join ?? [])
     const notRally = new Set(session.rallyFixes.notRally ?? [])
     const fixed: Raw[][] = []
+    let prevDropped = false
     for (const g of groups) {
-      const kept = notRally.has(g[0].id) ? g.filter((r) => r.manual) : g
+      const joined = join.has(g[0].id)
+      // Joined onto a group marked "not a rally": the whole merged rally goes.
+      const drop: boolean = notRally.has(g[0].id) || (joined && prevDropped)
+      const kept = drop ? g.filter((r) => r.manual) : g
+      prevDropped = drop
       if (!kept.length) continue
-      if (join.has(g[0].id) && fixed.length) fixed[fixed.length - 1].push(...kept)
+      if (joined && !drop && fixed.length) fixed[fixed.length - 1].push(...kept)
       else fixed.push(kept)
     }
     groups.splice(0, groups.length, ...fixed)

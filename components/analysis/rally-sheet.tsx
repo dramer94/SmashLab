@@ -141,7 +141,7 @@ export function RallySheet({
   }
 
   return (
-    <div className={card}>
+    <section className={card} aria-label="Check rally endings">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="font-semibold text-white">Check rally endings</h3>
@@ -192,7 +192,7 @@ export function RallySheet({
           go(after)
         }}
       />
-    </div>
+    </section>
   )
 }
 
