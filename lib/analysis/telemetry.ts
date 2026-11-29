@@ -30,6 +30,9 @@ export interface HudFrame {
   frame?: Rect
   /** HUD scale unit in canvas pixels (1 = sized for a 960 px wide picture). */
   unit?: number
+  /** Scale of what is drawn ON the picture (rings, name tags, trail); default `unit`.
+   *  Lets a small video inside a big canvas (9:16) keep tags in proportion to the players. */
+  worldUnit?: number
 }
 
 const ATTACK: ShotType[] = ["smash", "drop", "net", "drive", "push"]
@@ -116,6 +119,7 @@ export function drawTelemetry(
   const layout: HudLayout = hud.layout ?? "full"
   const fr: Rect = hud.frame ?? { x: 0, y: 0, w: W, h: H }
   const u = hud.unit ?? Math.max(1, W / 960) * fx.size
+  const wu = hud.worldUnit ?? u
   const slots = session.settings.format === "doubles" ? 2 : 1
   const offCam = !!session.offCamera?.some((c) => t >= c.start && t <= c.end)
   const name = (side: Side, s: number) => session.settings.players[side][s]?.name || (side === "near" ? `Near ${s + 1}` : `Far ${s + 1}`)
@@ -187,7 +191,7 @@ export function drawTelemetry(
 
   // ---- Players on court: ring at the feet, name tag above the head ---------
   const onCourt: { side: Side; s: number; p: Pt }[] = []
-  const tagFont = (layout === "compact" ? 10 : layout === "vertical" ? 13 : 12) * u
+  const tagFont = (layout === "compact" ? 10 : layout === "vertical" ? 13 : 12) * wu
   const tagH = tagFont * 1.67
   const tags: { x: number; y: number; w: number; footX: number; label: string; color: string }[] = []
   if (courtToImage && !offCam) {
@@ -200,12 +204,12 @@ export function drawTelemetry(
         const ppm = pxPerM(p)
         const focused = fx.focus?.side === side && fx.focus.slot === s
         const color = NEON[side]
-        const rx = Math.max(12 * u, ppm * 0.45)
+        const rx = Math.max(12 * wu, ppm * 0.45)
         ctx.save()
         ctx.shadowColor = color
-        ctx.shadowBlur = (focused ? 18 : 8) * u
+        ctx.shadowBlur = (focused ? 18 : 8) * wu
         ctx.strokeStyle = color
-        ctx.lineWidth = (focused ? 3.5 : 2.2) * u
+        ctx.lineWidth = (focused ? 3.5 : 2.2) * wu
         ctx.fillStyle = color + (focused ? "40" : "22")
         ctx.beginPath()
         ctx.ellipse(c.x, c.y, rx, rx * 0.35, 0, 0, Math.PI * 2)
@@ -213,35 +217,43 @@ export function drawTelemetry(
         ctx.stroke()
         ctx.restore()
         if (opts.labels && c.x >= 0 && c.x <= W) {
-          const headY = c.y - Math.max(40 * u, ppm * 1.85)
+          const headY = c.y - Math.max(40 * wu, ppm * 1.85)
           const label = `${side === "far" ? "F" : "N"}${s + 1} · ${name(side, s).toUpperCase()}`
           ctx.font = `700 ${tagFont}px ${MONO}`
-          const w = ctx.measureText(label).width + 16 * u
-          tags.push({ x: c.x - w / 2, y: headY - tagH - 4 * u, w, footX: c.x, label, color })
+          const w = ctx.measureText(label).width + 16 * wu
+          tags.push({ x: c.x - w / 2, y: headY - tagH - 4 * wu, w, footX: c.x, label, color })
         }
       }
     }
-    // Lift a tag that would sit on top of another one (partners standing close).
+    // Keep each tag on screen and below the top HUD strip (the stem stays on the player),
+    // THEN separate tags that overlap: clamping after separating could stack two tags
+    // on the same spot, which read as one tag with a garbled clipped line under it.
+    const floor = hudBottom + 4 * wu
+    for (const g of tags) {
+      g.x = Math.max(2 * wu, Math.min(W - g.w - 2 * wu, g.x))
+      g.y = Math.max(g.y, floor)
+    }
     tags.sort((a, b) => b.y - a.y)
     for (let i = 0; i < tags.length; i++) {
       for (let j = 0; j < i; j++) {
         const a = tags[i], b = tags[j]
-        if (a.x < b.x + b.w + 4 * u && b.x < a.x + a.w + 4 * u && Math.abs(a.y - b.y) < tagH + 4 * u) a.y = b.y - tagH - 6 * u
+        if (a.x < b.x + b.w + 4 * wu && b.x < a.x + a.w + 4 * wu && Math.abs(a.y - b.y) < tagH + 4 * wu) {
+          const up = b.y - tagH - 6 * wu
+          a.y = up >= floor ? up : b.y + tagH + 6 * wu
+        }
       }
     }
     for (const g of tags) {
-      g.y = Math.max(g.y, hudBottom + 4 * u)
-      g.x = Math.max(2 * u, Math.min(W - g.w - 2 * u, g.x)) // keep it on screen; the stem stays on the player
       ctx.font = `700 ${tagFont}px ${MONO}`
       ctx.fillStyle = g.color
       ctx.fillRect(g.x, g.y, g.w, tagH)
       ctx.fillStyle = "#04060d"
-      ctx.fillText(g.label, g.x + 8 * u, g.y + tagH / 2)
+      ctx.fillText(g.label, g.x + 8 * wu, g.y + tagH / 2)
       ctx.strokeStyle = g.color
-      ctx.lineWidth = 1.2 * u
+      ctx.lineWidth = 1.2 * wu
       ctx.beginPath()
       ctx.moveTo(g.footX, g.y + tagH)
-      ctx.lineTo(g.footX, g.y + tagH + 14 * u)
+      ctx.lineTo(g.footX, g.y + tagH + 14 * wu)
       ctx.stroke()
     }
   }
@@ -254,7 +266,7 @@ export function drawTelemetry(
       for (let k = 1; k < seg.length; k++) {
         const f = k / seg.length
         ctx.strokeStyle = `rgba(56,232,255,${0.15 + 0.8 * f})`
-        ctx.lineWidth = (1 + 3 * f) * u
+        ctx.lineWidth = (1 + 3 * f) * wu
         ctx.beginPath()
         ctx.moveTo(vx(seg[k - 1].x), vy(seg[k - 1].y))
         ctx.lineTo(vx(seg[k].x), vy(seg[k].y))
@@ -263,7 +275,7 @@ export function drawTelemetry(
       for (const q of seg.filter((_, k) => k % 2 === 0)) {
         ctx.fillStyle = "rgba(160,245,255,0.9)"
         ctx.beginPath()
-        ctx.arc(vx(q.x), vy(q.y), 2.5 * u, 0, Math.PI * 2)
+        ctx.arc(vx(q.x), vy(q.y), 2.5 * wu, 0, Math.PI * 2)
         ctx.fill()
       }
     }
@@ -277,9 +289,9 @@ export function drawTelemetry(
       const k = age / 0.5
       const ppm = pxPerM(lastShot.pos)
       ctx.strokeStyle = `rgba(255,255,255,${0.9 * (1 - k)})`
-      ctx.lineWidth = 3 * u * (1 - k) + 1
+      ctx.lineWidth = 3 * wu * (1 - k) + 1
       ctx.beginPath()
-      ctx.arc(c.x, c.y - ppm * 1.1, (20 + 46 * k) * u, 0, Math.PI * 2)
+      ctx.arc(c.x, c.y - ppm * 1.1, (20 + 46 * k) * wu, 0, Math.PI * 2)
       ctx.stroke()
     }
   }
@@ -291,16 +303,16 @@ export function drawTelemetry(
       if (!l || t < l.t || t > l.t + 2.5) continue
       const c = toImg({ x: l.x, y: l.y })
       ctx.strokeStyle = l.in ? "#3dffa2" : "#ff4d5e"
-      ctx.lineWidth = 2.5 * u
+      ctx.lineWidth = 2.5 * wu
       for (const k of [1, 0.6]) {
         ctx.beginPath()
-        ctx.ellipse(c.x, c.y, 18 * u * k, 7 * u * k, 0, 0, Math.PI * 2)
+        ctx.ellipse(c.x, c.y, 18 * wu * k, 7 * wu * k, 0, 0, Math.PI * 2)
         ctx.stroke()
       }
-      ctx.font = `800 ${13 * u}px ${MONO}`
+      ctx.font = `800 ${13 * wu}px ${MONO}`
       ctx.fillStyle = l.in ? "#3dffa2" : "#ff4d5e"
       const tag = l.in ? "IN" : "OUT"
-      ctx.fillText(tag, c.x - ctx.measureText(tag).width / 2, c.y - 18 * u)
+      ctx.fillText(tag, c.x - ctx.measureText(tag).width / 2, c.y - 18 * wu)
     }
   }
 
@@ -444,7 +456,7 @@ export function drawTelemetry(
     const k = compact ? 0.62 : vertical ? 1.2 : 1
     const bw = (vertical ? 330 : 250 * k) * u, bh = 62 * k * u
     const bx = vertical ? W / 2 - bw / 2 : pad
-    const by = vertical ? H - pad - bh - 26 * u : H - pad - bh
+    const by = vertical ? Math.min(H - pad - bh - 26 * u, fr.y + fr.h + 28 * u) : H - pad - bh
     card(ctx, bx, by, bw, bh, NEON[lastShot.side], u * (compact ? 0.6 : 1), t - lastShot.t < 0.4)
     ctx.font = `600 ${9 * k * u}px ${MONO}`
     ctx.fillStyle = "#8b96b8"
@@ -522,13 +534,18 @@ export function hudForBox(cssW: number, size = 1): HudFrame {
 }
 
 /**
- * Where the video goes on a 9:16 canvas: a band showing ~70 % of the frame's width
- * (enough for a doubles court filmed from the side; half the width cut players off),
+ * Where the video goes on a 9:16 canvas. Default "full": the whole frame across the
+ * width (1080×608 for 16:9), a little above centre, so every player of a side-on
+ * doubles camera is in shot. "zoom": a band showing ~70 % of the frame's width,
  * centred on the players (their average position over ±1.5 s, so the crop
  * pans smoothly instead of chasing every step), clamped to the picture.
  */
-export function verticalFrame(model: OverlayModel, t: number, W: number, H: number, videoAspect: number): Rect {
+export function verticalFrame(model: OverlayModel, t: number, W: number, H: number, videoAspect: number, zoom = false): Rect {
   const { session, courtToImage } = model
+  if (!zoom) {
+    const fh = W / (videoAspect || 16 / 9)
+    return { x: 0, y: H * 0.46 - fh / 2, w: W, h: fh }
+  }
   const fw = W * 1.4
   const fh = fw / (videoAspect || 16 / 9)
   let cx = 0.5

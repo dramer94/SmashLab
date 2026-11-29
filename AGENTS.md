@@ -59,4 +59,7 @@ Videos live in Amer's Google Drive "Badminton Video" folder, symlinked into
 - Shared page: `components/analysis/stats-canvas.tsx` over `youtube-player.tsx` (clock = YouTube time − `offsetS`,
   extrapolated between the API's coarse updates). Owner view: `video-review.tsx`, which also records
   "Download for social" clips (16:9 1920×1080 / 9:16 1080×1920, MP4 H.264+AAC in Chrome and Safari, else WebM, ≤ 60 s).
+- 9:16 shows the FULL frame width (1080×608, a little above centre, blurred copy behind) so all four
+  doubles players are in shot; "Zoom in (vertical)" is the optional ~70 % crop. On-picture marks scale with
+  the picture (`HudFrame.worldUnit`), the HUD with the canvas (`unit`).
 - Never draw empty values (0 m, 0.0 km/h, —); shot speeds only via `speed.ts`.

@@ -22,7 +22,7 @@ function getAudio(): AudioContext | null {
 
 /** "Download for social": a short clip in a phone-ready shape, always with the telemetry HUD. */
 type SocialFormat = "16x9" | "9x16"
-interface SocialJob { from: number; to: number; format: SocialFormat; name: string }
+interface SocialJob { from: number; to: number; format: SocialFormat; name: string; /** 9:16 only: crop in on the players instead of the full frame. */ zoom?: boolean }
 /** Longest social clip, seconds. */
 const SOCIAL_MAX_S = 60
 /** Output sizes: 1080p landscape, or 1080×1920 for Reels / TikTok / Shorts. */
@@ -353,7 +353,7 @@ export function VideoReview({
         frame = { x: (OW - fw) / 2, y: (OH - fh) / 2, w: fw, h: fh }
         hud = { layout: "full", frame, unit: (OW / 960) * effects.size }
       } else {
-        frame = verticalFrame(model, time, OW, OH, aspect)
+        frame = verticalFrame(model, time, OW, OH, aspect, !!job?.zoom)
         const cx = (OW / 2 - frame.x) / frame.w
         const bw = OH * aspect
         tiny.getContext("2d")!.drawImage(v, 0, 0, tiny.width, tiny.height)
@@ -361,7 +361,8 @@ export function VideoReview({
         ctx.drawImage(tiny, Math.max(OW - bw, Math.min(0, OW / 2 - cx * bw)), 0, bw, OH)
         ctx.fillStyle = "rgba(4,6,13,0.6)"
         ctx.fillRect(0, 0, OW, OH)
-        hud = { layout: "vertical", frame, unit: (OW / 480) * effects.size }
+        // Tags and rings follow the picture's size (a bit larger than 1:1 so they read on a phone).
+        hud = { layout: "vertical", frame, unit: (OW / 480) * effects.size, worldUnit: (frame.w / 960) * (job?.zoom ? 1 : 1.5) * effects.size }
       }
       ctx.drawImage(v, frame.x, frame.y, frame.w, frame.h)
       drawOverlay(ctx, OW, OH, time, model, opts, { effects: fxRec, brand: brandDraw, hud })
@@ -445,6 +446,7 @@ export function VideoReview({
   // ---- Download for social: which part, default the selected (or current) rally ±1 s ----
   const [socialPick, setSocialPick] = useState<string | null>(null)
   const [custom, setCustom] = useState({ from: "", to: "" })
+  const [socialZoom, setSocialZoom] = useState(false)
   const autoRally: Rally | null = selected
     ? result.rallies[selected.rallyIndex] ?? null
     : result.rallies.find((r) => t <= r.end + 1) ?? result.rallies[result.rallies.length - 1] ?? null
@@ -466,7 +468,8 @@ export function VideoReview({
     if (!social) return
     const day = ymd(session.video.lastModified || session.createdAt || Date.now())
     const part = pickRally ? `rally${pickRally.index + 1}` : `${Math.floor(social.from - start)}s`
-    void startExport({ ...social, format, name: `smashlab-${day}-${part}-${format}` })
+    const zoom = format === "9x16" && socialZoom
+    void startExport({ ...social, format, zoom, name: `smashlab-${day}-${part}-${format}${zoom ? "-zoom" : ""}` })
   }
 
   const replayCount = replays.ids.size
@@ -708,6 +711,10 @@ export function VideoReview({
             <button type="button" onClick={() => exportSocial("9x16")} disabled={!social || exporting != null} className="inline-flex items-center gap-1.5 rounded-md border border-white/10 px-3 py-1.5 text-sm text-gray-200 hover:bg-white/5 disabled:cursor-not-allowed disabled:text-gray-500">
               <Smartphone className="h-4 w-4" /> Vertical 9:16
             </button>
+            <label className="inline-flex items-center gap-1.5 text-sm text-gray-400" title="Vertical only: crop in on the players (bigger picture, but wide doubles positions can fall outside)">
+              <input type="checkbox" checked={socialZoom} onChange={(e) => setSocialZoom(e.target.checked)} className="accent-blue-500" />
+              Zoom in (vertical)
+            </label>
             <span className="text-xs text-gray-500">
               {social ? `${Math.round(social.to - social.from)} s clip with the stats on it (max ${SOCIAL_MAX_S} s). Plays once in real time; made on this device.` : "Type a start and end time (m:ss)."}
             </span>
