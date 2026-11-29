@@ -2,7 +2,7 @@ import { applyHomography, computeHomography, COURT_L, COURT_W, courtLines, dist,
 import { positionAt, SHOT_LABELS } from "./engine"
 import { DEFAULT_EFFECTS, THEMES, type Effects, type View } from "./effects"
 import type { AnalysisResult, Pt, Session, Shot, Side } from "./types"
-import { drawTelemetry } from "./telemetry"
+import { drawTelemetry, type HudFrame } from "./telemetry"
 import { fmtKmh, roundKmh } from "./speed"
 
 /** Playback speed of slow-motion replays. */
@@ -97,6 +97,8 @@ export interface OverlayExtras {
   brand?: { text: string; logo: CanvasImageSource | null }
   /** Zoom window (focus on one player); world markers follow it, the HUD does not. */
   view?: View | null
+  /** Telemetry only: layout, where the video frame sits on the canvas, HUD unit. */
+  hud?: HudFrame
 }
 
 /** Draws the analysis overlay for video time `t` onto a canvas of size W×H. */
@@ -113,7 +115,7 @@ export function drawOverlay(
   const fx = extras.effects ?? DEFAULT_EFFECTS
   // The telemetry look draws its own HUD (no focus zoom: it marks the focused player instead).
   if (fx.theme === "telemetry" && courtToImage && !extras.view && !extras.replay) {
-    drawTelemetry(ctx, W, H, t, model, opts, fx)
+    drawTelemetry(ctx, W, H, t, model, opts, fx, extras.hud)
     return
   }
   const theme = THEMES[fx.theme]
@@ -215,7 +217,7 @@ export function drawOverlay(
         if (opts.labels) {
           const info = session.settings.players[side][s]
           const d = ti >= 0 ? model.cumulative[`${side}${s}`]?.[ti] ?? 0 : 0
-          const label = caps(`${info?.name ?? side} · ${d.toFixed(0)} m`)
+          const label = caps(d >= 1 ? `${info?.name ?? side} · ${d.toFixed(0)} m` : `${info?.name ?? side}`)
           ctx.font = `600 ${13 * u}px system-ui, sans-serif`
           const tw = ctx.measureText(label).width
           const bx = c.x - tw / 2 - 7 * u

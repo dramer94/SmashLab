@@ -9,6 +9,7 @@ import { RallyEndingsList } from "@/components/analysis/rally-sheet"
 import { VideoReview } from "@/components/analysis/video-review"
 import { YouTubePlayer } from "@/components/analysis/youtube-player"
 import { buildResult } from "@/lib/analysis/engine"
+import { buildOverlayModel } from "@/lib/analysis/overlay"
 import { withDefaults, type Brand } from "@/lib/analysis/effects"
 import { cleanYouTube } from "@/lib/analysis/youtube"
 import type { Session } from "@/lib/analysis/types"
@@ -20,6 +21,15 @@ export function SharedResults({ session }: { session: Session }) {
   const result = useMemo(() => buildResult(session), [session])
   const youtube = useMemo(() => cleanYouTube(session.youtube), [session.youtube])
   const effects = useMemo(() => withDefaults(session.effects), [session.effects])
+  // Stats on the YouTube video: always the telemetry look, no focus zoom (we can't zoom the iframe).
+  const stats = useMemo(
+    () => ({
+      model: buildOverlayModel(session, result),
+      effects: { ...effects, theme: "telemetry" as const, focus: null },
+      aspect: session.video.width && session.video.height ? session.video.width / session.video.height : 16 / 9,
+    }),
+    [session, result, effects]
+  )
   const [fileUrl, setFileUrl] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [seekRequest, setSeekRequest] = useState<{ t: number; n: number; play?: boolean } | null>(null)
@@ -44,7 +54,7 @@ export function SharedResults({ session }: { session: Session }) {
     <div className="space-y-6">
       <div id="watch" className="scroll-mt-20">
         {youtube ? (
-          <YouTubePlayer link={youtube} seekRequest={seekRequest} />
+          <YouTubePlayer link={youtube} seekRequest={seekRequest} stats={stats} />
         ) : (
           <div className="space-y-3">
             {fileUrl ? (

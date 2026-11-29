@@ -1,8 +1,19 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Maximize, Minimize, Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react"
+import { BarChart3, Maximize, Minimize, Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react"
 import type { YouTubeLink } from "@/lib/analysis/youtube"
+import type { OverlayModel } from "@/lib/analysis/overlay"
+import type { Effects } from "@/lib/analysis/effects"
+import { StatsCanvas } from "./stats-canvas"
+
+/** Live stats drawn over the video (see StatsCanvas). */
+export interface VideoStats {
+  model: OverlayModel
+  effects: Effects
+  /** Video width / height (the frame the session's corners were marked on). */
+  aspect: number
+}
 
 /** The bits of the YouTube IFrame Player API we use. */
 interface YTPlayer {
@@ -94,7 +105,15 @@ function fmt(s: number): string {
  * and our overlay handles play, seek, mute, speed and fullscreen.
  * `seekRequest` (analysis time) jumps to t + offsetS and plays.
  */
-export function YouTubePlayer({ link, seekRequest }: { link: YouTubeLink; seekRequest: { t: number; n: number } | null }) {
+export function YouTubePlayer({
+  link,
+  seekRequest,
+  stats = null,
+}: {
+  link: YouTubeLink
+  seekRequest: { t: number; n: number } | null
+  stats?: VideoStats | null
+}) {
   const wrap = useRef<HTMLDivElement>(null)
   const mount = useRef<HTMLDivElement>(null)
   const track = useRef<HTMLDivElement>(null)
@@ -115,8 +134,28 @@ export function YouTubePlayer({ link, seekRequest }: { link: YouTubeLink; seekRe
   const [pseudoFull, setPseudoFull] = useState(false)
   const [showUi, setShowUi] = useState(true)
   const [poster, setPoster] = useState(`https://i.ytimg.com/vi/${link.id}/maxresdefault.jpg`)
+  const [statsOn, setStatsOn] = useState(true)
   const offset = link.offsetS ?? 0
   const playing = state === PLAYING || state === BUFFERING
+
+  // Analysis-time clock for the stats canvas. The API only refreshes
+  // getCurrentTime() a few times a second, so between refreshes we run the
+  // clock forward from the last reading (capped at 0.5 s); a pause, seek or
+  // buffering stall shows the reported time as is.
+  const live = useRef({ advancing: false, rate: 1, offset: 0 })
+  live.current = { advancing: state === PLAYING, rate: speed, offset }
+  const lastRead = useRef({ raw: NaN, perf: 0 })
+  const clock = useCallback((): number | null => {
+    const p = player.current
+    if (!p) return null
+    const raw = p.getCurrentTime() || 0
+    const now = performance.now()
+    const k = lastRead.current
+    if (raw !== k.raw) { k.raw = raw; k.perf = now }
+    const { advancing, rate, offset: off } = live.current
+    const t = advancing ? raw + Math.min(0.5, (now - k.perf) / 1000) * rate : raw
+    return t - off
+  }, [])
 
   // Create the player in a node React does not manage (the API replaces it with an iframe).
   useEffect(() => {
@@ -334,6 +373,11 @@ export function YouTubePlayer({ link, seekRequest }: { link: YouTubeLink; seekRe
             style={{ top: `calc(-1 * ${BLEED})`, height: `calc(100% + 2 * ${BLEED})` }}
           />
 
+          {/* Live stats, under our controls and poster. */}
+          {stats && statsOn && ready && (
+            <StatsCanvas clock={clock} model={stats.model} effects={stats.effects} videoAspect={stats.aspect} mount={mount} />
+          )}
+
           {/* Input surface over the video. */}
           <button
             type="button"
@@ -431,6 +475,17 @@ export function YouTubePlayer({ link, seekRequest }: { link: YouTubeLink; seekRe
                 {fmt(time)} <span className="text-gray-400">/ {fmt(duration)}</span>
               </span>
               <span className="flex-1" />
+              {stats && (
+                <button
+                  type="button"
+                  onClick={() => { setStatsOn((v) => !v); poke() }}
+                  aria-pressed={statsOn}
+                  aria-label={statsOn ? "Hide stats on the video" : "Show stats on the video"}
+                  className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold hover:bg-white/10 ${statsOn ? "text-cyan-300" : "text-gray-300"}`}
+                >
+                  <BarChart3 className="h-4 w-4" /> Stats
+                </button>
+              )}
               <button
                 type="button"
                 onClick={cycleSpeed}
