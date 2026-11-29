@@ -27,7 +27,12 @@ def creds():
     tok = os.path.join(CONF, "token.json")
     c = Credentials.from_authorized_user_file(tok, SCOPES) if os.path.exists(tok) else None
     if c and c.expired and c.refresh_token:
-        c.refresh(Request())
+        try:
+            c.refresh(Request())
+        except Exception:
+            # The app is in Google's "testing" mode: approval lapses after 7 days.
+            print("Approval expired (it lasts 7 days). A browser window opens: press Allow.", file=sys.stderr)
+            c = None
     if not c or not c.valid:
         flow = InstalledAppFlow.from_client_secrets_file(os.path.join(CONF, "client_secret.json"), SCOPES)
         c = flow.run_local_server(port=0, prompt="consent")
