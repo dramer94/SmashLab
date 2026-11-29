@@ -6,6 +6,7 @@ import { Check, Copy, Link2, Loader2, UserRound } from "lucide-react"
 import { AuthForm, type SessionUser } from "@/components/account/auth-form"
 import { statFromResult } from "@/lib/analysis/profile"
 import type { AnalysisResult, Session, Side } from "@/lib/analysis/types"
+import { parseYouTubeId } from "@/lib/analysis/youtube"
 
 /** Save "my" stats from this analysis to the profile, and publish a share link. */
 export function SaveShareCard({ session, result, update }: { session: Session; result: AnalysisResult; update: (fn: (s: Session) => Session) => void }) {
@@ -15,6 +16,23 @@ export function SaveShareCard({ session, result, update }: { session: Session; r
   const [msg, setMsg] = useState<string | null>(null)
   const [title, setTitle] = useState(session.video.name.replace(/\.[^.]+$/, ""))
   const [copied, setCopied] = useState(false)
+  const [yt, setYt] = useState(session.youtube ? `https://youtu.be/${session.youtube.id}` : "")
+  const ytBad = yt.trim() !== "" && !parseYouTubeId(yt)
+
+  /** Keep the session's YouTube link in step with the field (empty = none). */
+  const changeYt = (v: string) => {
+    setYt(v)
+    const id = v.trim() ? parseYouTubeId(v) : null
+    if (v.trim() && !id) return
+    update((s) => {
+      if (!id) {
+        const { youtube: _gone, ...rest } = s
+        void _gone
+        return rest
+      }
+      return { ...s, youtube: { ...s.youtube, id } }
+    })
+  }
 
   useEffect(() => {
     const load = () => fetch("/api/auth/me").then((r) => r.json()).then((d) => setUser(d.user ?? null)).catch(() => setUser(null))
@@ -50,6 +68,7 @@ export function SaveShareCard({ session, result, update }: { session: Session; r
   }
 
   const share = async () => {
+    if (ytBad) return
     setBusy("share")
     setMsg(null)
     try {
@@ -121,7 +140,25 @@ export function SaveShareCard({ session, result, update }: { session: Session; r
             )}
           </div>
           <div className="border-t border-white/5 pt-4">
-            <div className="mb-1.5 text-sm text-gray-400">Share the results (stats, rallies, court map; not the video)</div>
+            <div className="mb-1.5 text-sm text-gray-400">Share the results (stats, rallies, court map; not the video file)</div>
+            {!shareUrl && (
+              <div className="mb-3">
+                <label htmlFor="share-yt" className="mb-1 block text-xs font-medium text-gray-300">YouTube link (unlisted is fine) <span className="font-normal text-gray-500">· optional</span></label>
+                <input
+                  id="share-yt"
+                  value={yt}
+                  onChange={(e) => changeYt(e.target.value)}
+                  inputMode="url"
+                  placeholder="https://youtu.be/…"
+                  aria-invalid={ytBad}
+                  aria-describedby="share-yt-help"
+                  className={`w-full rounded-md border bg-[var(--background)] px-2.5 py-1.5 text-sm text-white focus:outline-none ${ytBad ? "border-amber-500/70" : "border-white/10 focus:border-blue-500"}`}
+                />
+                <p id="share-yt-help" className={`mt-1 text-xs ${ytBad ? "text-amber-300" : "text-gray-500"}`}>
+                  {ytBad ? "That doesn't look like a YouTube video link. Paste the link from YouTube's Share button." : "So people with the link can watch. Upload to YouTube as Unlisted, then paste the link."}
+                </p>
+              </div>
+            )}
             {shareUrl ? (
               <div className="flex items-center gap-2">
                 <input readOnly value={shareUrl} aria-label="Share link" className="min-w-0 flex-1 rounded-md border border-white/10 bg-[var(--background)] px-2.5 py-1.5 text-xs text-gray-200" onFocus={(e) => e.target.select()} />
@@ -133,11 +170,19 @@ export function SaveShareCard({ session, result, update }: { session: Session; r
                 >
                   {copied ? <Check className="h-4 w-4 text-green-300" /> : <Copy className="h-4 w-4" />}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => update((s) => ({ ...s, shareId: undefined }))}
+                  title="The old link keeps working; delete it on your profile if you don't need it."
+                  className="shrink-0 text-xs text-gray-400 underline-offset-2 hover:text-gray-200 hover:underline"
+                >
+                  New link
+                </button>
               </div>
             ) : (
               <div className="flex gap-2">
                 <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={100} aria-label="Title of the shared page" className="min-w-0 flex-1 rounded-md border border-white/10 bg-[var(--background)] px-2.5 py-1.5 text-sm text-white focus:border-blue-500 focus:outline-none" />
-                <button type="button" onClick={share} disabled={busy != null} className="inline-flex items-center gap-1.5 rounded-md border border-white/10 px-3 py-1.5 text-sm text-gray-200 hover:bg-white/5 disabled:opacity-40">
+                <button type="button" onClick={share} disabled={busy != null || ytBad} className="inline-flex items-center gap-1.5 rounded-md border border-white/10 px-3 py-1.5 text-sm text-gray-200 hover:bg-white/5 disabled:opacity-40">
                   {busy === "share" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Link2 className="h-4 w-4" />} Create link
                 </button>
               </div>

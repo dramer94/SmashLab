@@ -305,3 +305,49 @@ function RallyForm({
     </div>
   )
 }
+
+/**
+ * Read-only list of the endings the owner checked in the tap sheet (shared
+ * results page). Tapping a row replays the end of that rally.
+ */
+export function RallyEndingsList({ session, result, onReplay }: { session: Session; result: AnalysisResult; onReplay?: (t: number) => void }) {
+  const endings = session.endings ?? {}
+  const rows = result.rallies.filter((r) => endings[r.id])
+  if (!rows.length) return null
+  const players = session.settings.players
+  const sideName = (side: Side) => players[side].map((p) => p.name).join(" / ")
+  const howLabel = new Map(HOW)
+  const fmt = (t: number) => {
+    const s = Math.max(0, t - session.range.start)
+    return `${Math.floor(s / 60)}:${Math.floor(s % 60).toString().padStart(2, "0")}`
+  }
+  return (
+    <section className={card} aria-label="Rally endings">
+      <h3 className="font-semibold text-white">Rally endings</h3>
+      <p className="text-xs text-gray-500">{rows.length} of {result.rallies.length} rallies checked by the player. Tap one to replay its end.</p>
+      <ul className="mt-3 divide-y divide-white/5">
+        {rows.map((r) => {
+          const e = endings[r.id]
+          const last = e.lastBy ? players[e.lastBy.side][e.lastBy.playerIndex]?.name : null
+          return (
+            <li key={r.id}>
+              <button
+                type="button"
+                onClick={() => onReplay?.(Math.max(session.range.start, r.end - 3))}
+                className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-1 py-2.5 text-left text-sm hover:bg-white/[0.03]"
+              >
+                <span className="w-16 shrink-0 tabular-nums text-gray-500">#{r.index + 1} · {fmt(r.end)}</span>
+                <span className="inline-flex items-center gap-1.5 text-white">
+                  {e.winner && <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: SIDE_COLORS[e.winner] }} />}
+                  {e.winner ? `${sideName(e.winner)} won` : "Winner not set"}
+                </span>
+                {e.how && <span className="text-gray-400">{howLabel.get(e.how)}</span>}
+                {last && <span className="text-gray-500">last hit: {last}</span>}
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}

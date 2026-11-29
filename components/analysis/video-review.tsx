@@ -35,6 +35,7 @@ export function VideoReview({
   seekRequest,
   effects,
   brand,
+  readOnly = false,
 }: {
   session: Session
   result: AnalysisResult
@@ -46,6 +47,8 @@ export function VideoReview({
   onEditShot: (id: string, edit: ShotEdit) => void
   onAddShot: (t: number) => void
   seekRequest: { t: number; n: number; play?: boolean } | null
+  /** Shared results page: watch only, no shot editing or export. */
+  readOnly?: boolean
 }) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -211,12 +214,13 @@ export function VideoReview({
       if (e.key === " ") { e.preventDefault(); toggle() }
       else if (e.key === "ArrowRight" && e.shiftKey) { e.preventDefault(); jump(1) }
       else if (e.key === "ArrowLeft" && e.shiftKey) { e.preventDefault(); jump(-1) }
+      else if (readOnly) return
       else if (e.key === "a" || e.key === "A") onAddShot(Math.round((videoRef.current?.currentTime ?? t) * 1000) / 1000)
       else if ((e.key === "Delete" || e.key === "Backspace") && selected) { e.preventDefault(); onEditShot(selected.id, { deleted: true }); onSelect(null) }
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [toggle, jump, onAddShot, onEditShot, onSelect, selected, t])
+  }, [toggle, jump, onAddShot, onEditShot, onSelect, selected, t, readOnly])
 
   const startExport = async () => {
     const v = videoRef.current
@@ -411,7 +415,7 @@ export function VideoReview({
           />
         ) : (
           <div className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-gray-400">
-            Select the original video again (top of the page) to watch it with the overlay. The stats below work without it.
+            {readOnly ? "Pick the video file to watch it with the overlay." : "Select the original video again (top of the page) to watch it with the overlay. The stats below work without it."}
           </div>
         )}
         <canvas ref={canvasRef} width={cw} height={ch} className="pointer-events-none absolute inset-0 h-full w-full" />
@@ -439,9 +443,11 @@ export function VideoReview({
         >
           {[0.25, 0.5, 1, 1.5, 2].map((r) => <option key={r} value={r}>{r}×</option>)}
         </select>
-        <button type="button" onClick={() => onAddShot(Math.round(t * 1000) / 1000)} className={`${editBtn} inline-flex items-center gap-1`} title="Add a shot at the playhead (A)">
-          <Plus className="h-4 w-4" /> Add shot here
-        </button>
+        {!readOnly && (
+          <button type="button" onClick={() => onAddShot(Math.round(t * 1000) / 1000)} className={`${editBtn} inline-flex items-center gap-1`} title="Add a shot at the playhead (A)">
+            <Plus className="h-4 w-4" /> Add shot here
+          </button>
+        )}
         <div className="ml-auto flex flex-wrap items-center gap-3 text-sm text-gray-400">
           {([["shuttle", "Shuttle trail"], ["courtLines", "Court lines"], ["labels", "Names"], ["miniMap", "Mini map"]] as const).map(([k, label]) => (
             <label key={k} className="inline-flex items-center gap-1.5">
@@ -511,7 +517,13 @@ export function VideoReview({
       </div>
 
       {/* Selected shot editor */}
-      {selected ? (
+      {selected && readOnly ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-white/10 bg-[var(--card)] p-3 text-sm">
+          <span className="font-semibold text-white">Rally {selected.rallyIndex + 1}, shot {selected.indexInRally + 1}</span>
+          <span className="text-gray-400">at {fmt(selected.t - start)} · {SHOT_LABELS[selected.type]} by {session.settings.players[selected.side].map((p) => p.name).join(" / ")}</span>
+          {selected.speedKmh != null && <span className="text-gray-400">· ~{selected.speedKmh} km/h</span>}
+        </div>
+      ) : selected ? (
         <div className="rounded-lg border border-white/10 bg-[var(--card)] p-3">
           <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
             <span className="font-semibold text-white">Rally {selected.rallyIndex + 1}, shot {selected.indexInRally + 1}</span>
@@ -573,7 +585,7 @@ export function VideoReview({
         </p>
       )}
 
-      {videoUrl && (
+      {videoUrl && !readOnly && (
         <div className="flex flex-wrap items-center gap-3">
           {effects.endCard && (
             <button type="button" onClick={previewEndCard} disabled={exporting != null || endPreview} className="inline-flex items-center gap-1.5 rounded-md border border-white/10 px-3 py-1.5 text-sm text-gray-200 hover:bg-white/5 disabled:opacity-50">

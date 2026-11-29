@@ -3,6 +3,7 @@ import { NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { getCurrentUser, sameOrigin } from "@/lib/auth"
 import { isSession } from "@/lib/analysis/storage"
+import { cleanYouTube } from "@/lib/analysis/youtube"
 
 /** A 5-minute doubles analysis is ~180 KB of JSON (Postgres compresses it further). */
 const MAX_BYTES = 400_000
@@ -24,6 +25,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Bad request." }, { status: 400 })
   }
   if (!isSession(body.data)) return NextResponse.json({ error: "That is not a rally analysis." }, { status: 400 })
+  // Only a well-formed 11-character YouTube id (and a numeric offset) is stored; anything else is dropped.
+  const youtube = cleanYouTube(body.data.youtube)
+  if (youtube) body.data.youtube = youtube
+  else delete body.data.youtube
   const [mine, all] = await Promise.all([
     prisma.slSharedAnalysis.count({ where: { userId: me.id } }),
     prisma.slSharedAnalysis.count(),

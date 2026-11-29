@@ -5,6 +5,7 @@
 
 import type { CourtMarks } from "./geometry"
 import type { Effects } from "./effects"
+import type { YouTubeLink } from "./youtube"
 
 export interface Pt {
   x: number
@@ -131,6 +132,8 @@ export interface Session {
   savedAt?: number
   /** Public results page id, once shared. */
   shareId?: string
+  /** Unlisted YouTube copy of the video, so viewers of the shared page can watch. */
+  youtube?: YouTubeLink
   /** Moving-shuttle counts per 0.5 s from the optional shuttle scan (flight.ts). */
   flight?: { start: number; bins: number[] }
   /** Shuttle positions found in the video (normalised image coords). */

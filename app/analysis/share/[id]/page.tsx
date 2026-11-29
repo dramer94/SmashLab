@@ -31,7 +31,7 @@ export default async function SharedPage({ params }: { params: Promise<{ id: str
         <div>
           <div className="text-xs font-medium uppercase tracking-wide text-blue-400">Rally Analysis · shared by {row.user.name}</div>
           <h1 className="mt-1 text-3xl font-bold text-white">{row.title}</h1>
-          <p className="text-sm text-gray-500">{row.createdAt.toLocaleDateString("en-MY", { day: "numeric", month: "long", year: "numeric" })} · results only, the video stays with the player</p>
+          <p className="text-sm text-gray-500">{row.createdAt.toLocaleDateString("en-MY", { day: "numeric", month: "long", year: "numeric" })}{row.data.youtube ? " · tap a rally to watch it" : " · results only, the video stays with the player"}</p>
         </div>
         <Link href="/analysis" className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500">Analyse your own game</Link>
       </div>
