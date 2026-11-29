@@ -252,7 +252,7 @@ function RallyForm({
       </div>
 
       <Question title="Did the rally end here?" guess={false}>
-        <Chip on={ended} onClick={() => setEnded(true)}>Yes</Chip>
+        <Chip on={ended} onClick={() => setEnded(true)}>Yes, here or just before</Chip>
         {hasNext && <Chip on={false} onClick={onJoin}>Play went on</Chip>}
         <Chip on={false} onClick={onNotRally}>Not a rally</Chip>
         <Chip on={false} onClick={onSkip}>Skip</Chip>
