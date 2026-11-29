@@ -131,6 +131,8 @@ export interface Session {
   savedAt?: number
   /** Public results page id, once shared. */
   shareId?: string
+  /** Moving-shuttle counts per 0.5 s from the optional shuttle scan (flight.ts). */
+  flight?: { start: number; bins: number[] }
   /** Shuttle positions found in the video (normalised image coords). */
   shuttle?: { t: number; x: number; y: number }[]
 }

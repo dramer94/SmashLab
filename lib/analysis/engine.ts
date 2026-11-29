@@ -1,4 +1,5 @@
 import { onsetScore, rhythmRescue } from "./audio"
+import { applyFlight } from "./flight"
 import { applyHomography, computeHomography, COURT_L, COURT_W, depthFromNet, dist, markPoints, NET_Y } from "./geometry"
 import {
   SHOT_TYPES,
@@ -246,6 +247,12 @@ export function buildResult(session: Session): AnalysisResult {
     // A cut to another camera (close-up, replay) always ends the rally.
     if (prev && r.t - prev.t <= settings.rallyGapS && !cutBetween(prev.t, r.t)) g.push(r)
     else groups.push([r])
+  }
+  // Optional shuttle scan (flight.ts): join/drop/trim groups by shuttle flight.
+  // Before the tap-sheet fixes, and never touching a rally the user answered.
+  if (session.flight) {
+    const keep = new Set([...Object.keys(session.endings ?? {}), ...(session.rallyFixes?.join ?? []), ...(session.rallyFixes?.notRally ?? [])])
+    groups.splice(0, groups.length, ...applyFlight(groups, session.flight, { keep, cutBetween }))
   }
   // User fixes from the rally-end tap sheet: "play went on" joins a group into
   // the one before it; "not a rally" drops that group's heard (auto) shots.
