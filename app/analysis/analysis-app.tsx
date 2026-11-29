@@ -10,6 +10,7 @@ import { SaveShareCard } from "@/components/analysis/save-share"
 import { CoachPanel } from "@/components/analysis/coach-panel"
 import { RecognisePlayers } from "@/components/analysis/recognise-players"
 import { RallySheet } from "@/components/analysis/rally-sheet"
+import { ShuttleScan } from "@/components/analysis/shuttle-scan"
 import { RallyTimeline } from "@/components/analysis/rally-timeline"
 import { loadBrand, saveBrand, withDefaults, type Brand } from "@/lib/analysis/effects"
 import { CourtMap, PlayersTable, RallyList, ShotTypeChart, SummaryTiles } from "@/components/analysis/results-panels"
@@ -481,6 +482,9 @@ export function AnalysisApp() {
                     document.getElementById("review")?.scrollIntoView({ behavior: "smooth", block: "nearest" })
                   }}
                 />
+              </div>
+              <div className="mt-4">
+                <ShuttleScan session={session} result={result} videoUrl={videoUrl} update={update} />
               </div>
               <div className="mt-4">
                 <RallyTimeline

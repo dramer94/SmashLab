@@ -2,7 +2,8 @@
 // match the lab's regroup() in rally-score.ts: injects session.flight built from
 // the lab's TrackNet runs (lab-data/tracknet/<video>.json) into each answer-key
 // session and scores the app's own rallies. Lab result: 18/28.
-// usage: npx tsx scripts/rally-lab/flight-check.ts   (VERBOSE=1 for each rally)
+// usage: npx tsx scripts/rally-lab/flight-check.ts   (VERBOSE=1 for each rally;
+// POINTS_6058=<file.json> uses other shuttle points, e.g. from the browser scan)
 import { readFileSync, existsSync } from "fs"
 import { buildResult } from "../../lib/analysis/engine"
 import { buildFlight } from "../../lib/analysis/flight"
@@ -35,7 +36,7 @@ export function check(useFlight: boolean, verbose = false) {
     const [file, video] = fv.split("|")
     const s: Session = JSON.parse(readFileSync(file, "utf8"))
     if (useFlight) {
-      const pts: { t: number; x: number; y: number }[] = JSON.parse(readFileSync(L + "tracknet/" + video.replace("IMG_", "") + ".json", "utf8"))
+      const pts: { t: number; x: number; y: number }[] = JSON.parse(readFileSync(process.env["POINTS_" + video.replace("IMG_", "")] ?? L + "tracknet/" + video.replace("IMG_", "") + ".json", "utf8"))
       const scanned = onCamera(s)
       s.flight = buildFlight(pts.filter((p) => scanned.some((w) => p.t >= w.start && p.t <= w.end)), scanned)
     }
