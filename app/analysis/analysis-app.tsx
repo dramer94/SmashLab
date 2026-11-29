@@ -10,6 +10,7 @@ import { SaveShareCard } from "@/components/analysis/save-share"
 import { CoachPanel } from "@/components/analysis/coach-panel"
 import { RecognisePlayers } from "@/components/analysis/recognise-players"
 import { RallySheet } from "@/components/analysis/rally-sheet"
+import { RallyTimeline } from "@/components/analysis/rally-timeline"
 import { loadBrand, saveBrand, withDefaults, type Brand } from "@/lib/analysis/effects"
 import { CourtMap, PlayersTable, RallyList, ShotTypeChart, SummaryTiles } from "@/components/analysis/results-panels"
 import { decodeAudio, detectOnsets, MIN_CANDIDATE_RISE_DB, onsetScore } from "@/lib/analysis/audio"
@@ -478,6 +479,16 @@ export function AnalysisApp() {
                   onReplay={(t) => {
                     setSeekRequest({ t, n: Date.now(), play: true })
                     document.getElementById("review")?.scrollIntoView({ behavior: "smooth", block: "nearest" })
+                  }}
+                />
+              </div>
+              <div className="mt-4">
+                <RallyTimeline
+                  session={session}
+                  result={result}
+                  onSeek={(t) => {
+                    setSeekRequest({ t, n: Date.now(), play: true })
+                    document.getElementById("review")?.scrollIntoView({ behavior: "smooth", block: "start" })
                   }}
                 />
               </div>
