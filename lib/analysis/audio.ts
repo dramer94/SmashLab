@@ -151,7 +151,16 @@ function highpass(x: Float32Array, sr: number, fc: number) {
  * Finds sharp high-frequency transients (racket-on-shuttle "tock" sounds).
  * `samples` is mono audio starting at `offsetS` seconds of video time.
  */
-export function detectOnsets(samples: Float32Array, sr: number, offsetS = 0): Onset[] {
+export interface OnsetOptions {
+  /** Smallest jump above the frames just before (dB) to be a candidate. */
+  minRise?: number
+  /** How far above the clip's median loudness a candidate must reach (dB). */
+  minLevel?: number
+}
+
+export function detectOnsets(samples: Float32Array, sr: number, offsetS = 0, opts: OnsetOptions = {}): Onset[] {
+  const minRise = opts.minRise ?? MIN_CANDIDATE_RISE_DB
+  const minLevel = opts.minLevel ?? 6
   const x = new Float32Array(samples)
   highpass(x, sr, 2000)
   highpass(x, sr, 2000)
@@ -186,7 +195,7 @@ export function detectOnsets(samples: Float32Array, sr: number, offsetS = 0): On
   const radius = Math.round(0.06 / HOP_S)
   for (let k = 12; k < n; k++) {
     const v = nov[k]
-    if (v < MIN_CANDIDATE_RISE_DB) continue
+    if (v < minRise) continue
     let isMax = true
     for (let j = Math.max(0, k - radius); j <= Math.min(n - 1, k + radius); j++) {
       if (nov[j] > v || (nov[j] === v && j < k)) { isMax = false; break }
@@ -194,7 +203,7 @@ export function detectOnsets(samples: Float32Array, sr: number, offsetS = 0): On
     if (!isMax) continue
     let level = -Infinity
     for (let j = k; j < Math.min(n, k + 6); j++) level = Math.max(level, db[j])
-    if (level < floor + 6) continue
+    if (level < floor + minLevel) continue
     peaks.push({
       t: round3(offsetS + (k * hop + hop) / sr),
       rise: round1(v),
