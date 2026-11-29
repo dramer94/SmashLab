@@ -1,5 +1,6 @@
 import { depthFromNet, dist, COURT_W } from "./geometry"
 import { other, SHOT_LABELS } from "./engine"
+import { measurableKmh } from "./speed"
 import type { AnalysisResult, Pt, Session, ShotType, Side } from "./types"
 
 /**
@@ -262,8 +263,6 @@ export function coachReport(session: Session, result: AnalysisResult, side: Side
     }
     const smashes = mine.filter((s) => s.type === "smash")
     const fromBack = mine.filter((s) => s.pos && depthFromNet(s.pos) > 4.3)
-    // Readings over 300 km/h from a phone video are measuring errors (a mis-tracked foot), not smashes.
-    const sp = smashes.map((s) => s.speedKmh).filter((v): v is number => v != null && v <= 300)
     const flights = smashes.map((s) => s.flightS).filter((v): v is number => v != null && v > 0.15).sort((a, b) => a - b)
     if (smashes.length) numbers.push({ label: "Smashes", value: `${smashes.length}${flights.length ? ` (typically ${flights[Math.floor(flights.length / 2)].toFixed(2)} s to the other side)` : ""}` })
     if (fromBack.length >= 4 && smashes.length / fromBack.length < 0.2) {
@@ -284,7 +283,7 @@ export function coachReport(session: Session, result: AnalysisResult, side: Side
         title: "Strong smash",
         evidence: `${smashes.length} smashes; the shuttle typically reached the other side in ${flights[Math.floor(flights.length / 2)].toFixed(2)} s.`,
         why: "A smash that forces weak replies wins you short rallies.",
-        moments: smashes.filter((s) => (s.speedKmh ?? 0) <= 300).sort((a, b) => (b.speedKmh ?? 0) - (a.speedKmh ?? 0)).slice(0, 2).map((s) => ({ t: s.t - 0.8, label: `Smash at ${fmtT(session, s.t)}` })),
+        moments: smashes.filter((s) => measurableKmh(s.speedKmh) != null).sort((a, b) => (b.speedKmh ?? 0) - (a.speedKmh ?? 0)).slice(0, 2).map((s) => ({ t: s.t - 0.8, label: `Smash at ${fmtT(session, s.t)}` })),
         weight: 0.2,
       })
     }

@@ -6,6 +6,7 @@ import { useMemo, useState } from "react"
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { Copy, LogOut, Trash2 } from "lucide-react"
 import { SHOT_LABELS } from "@/lib/analysis/engine"
+import { fmtKmh, maxKmh, roundKmh } from "@/lib/analysis/speed"
 import { SHOT_TYPES, type ShotType } from "@/lib/analysis/types"
 
 interface Stat {
@@ -66,7 +67,7 @@ export function ProfileClient({ user, stats: initialStats, shares: initialShares
   const totals = useMemo(() => {
     const won = stats.reduce((a, s) => a + s.pointsWon, 0)
     const lost = stats.reduce((a, s) => a + s.pointsLost, 0)
-    const best = stats.reduce<number | null>((m, s) => (s.fastestKmh != null && (m == null || s.fastestKmh > m) ? s.fastestKmh : m), null)
+    const best = maxKmh(stats.map((s) => s.fastestKmh))
     const types = Object.fromEntries(SHOT_TYPES.map((t) => [t, stats.reduce((a, s) => a + (s.shotTypes[t] ?? 0), 0)])) as Record<ShotType, number>
     return {
       videos: stats.length,
@@ -80,7 +81,7 @@ export function ProfileClient({ user, stats: initialStats, shares: initialShares
   }, [stats])
 
   const timeline = useMemo(
-    () => [...stats].reverse().slice(-30).map((s) => ({ date: fmtDate(s.createdAt), shots: s.shots, fastest: s.fastestKmh, video: s.videoName })),
+    () => [...stats].reverse().slice(-30).map((s) => ({ date: fmtDate(s.createdAt), shots: s.shots, fastest: roundKmh(s.fastestKmh), video: s.videoName })),
     [stats]
   )
   const mix = SHOT_TYPES.filter((t) => totals.types[t] > 0).map((t) => ({ type: SHOT_LABELS[t], n: totals.types[t] }))
@@ -111,7 +112,7 @@ export function ProfileClient({ user, stats: initialStats, shares: initialShares
             <Tile label="Videos" value={String(totals.videos)} />
             <Tile label="Shots" value={String(totals.shots)} />
             <Tile label="Distance" value={`${totals.distanceKm.toFixed(2)} km`} sub="footwork on court" />
-            <Tile label="Best smash" value={totals.best ? `${totals.best} km/h` : "–"} sub="estimate" />
+            <Tile label="Best smash" value={totals.best ? fmtKmh(totals.best) : "–"} sub="estimate" />
             <Tile label="Points won" value={totals.winPct != null ? `${totals.winPct}%` : "–"} />
             <Tile label="Calories" value={`${Math.round(totals.calories)}`} sub="kcal, estimate" />
           </div>
@@ -131,7 +132,7 @@ export function ProfileClient({ user, stats: initialStats, shares: initialShares
               </div>
             </div>
             <div className={card}>
-              <h2 className="mb-3 font-semibold text-white">Fastest shot per video (km/h)</h2>
+              <h2 className="mb-3 font-semibold text-white">Fastest shot per video (km/h, estimate)</h2>
               <div style={{ height: 220 }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={timeline} margin={{ left: -16, right: 8, top: 4, bottom: 0 }}>
@@ -182,7 +183,7 @@ export function ProfileClient({ user, stats: initialStats, shares: initialShares
                         <td className="py-2 text-right tabular-nums">{s.shots}</td>
                         <td className="py-2 text-right tabular-nums">{s.pointsWon}–{s.pointsLost}</td>
                         <td className="py-2 text-right tabular-nums">{s.distanceM.toFixed(0)} m</td>
-                        <td className="py-2 text-right tabular-nums">{s.fastestKmh ? `${s.fastestKmh} km/h` : "–"}</td>
+                        <td className="py-2 text-right tabular-nums">{s.fastestKmh ? fmtKmh(s.fastestKmh) : "–"}</td>
                         <td className="py-2 text-right">
                           <button
                             type="button"

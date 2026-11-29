@@ -1,4 +1,5 @@
 import { SHOT_TYPES, type AnalysisResult, type Session, type ShotType, type Side } from "./types"
+import { avgKmh, maxKmh } from "./speed"
 
 /** What gets saved to a profile for one analysed video: numbers only. */
 export interface PlayStatInput {
@@ -27,8 +28,8 @@ export function statFromResult(result: AnalysisResult, session: Session, side: S
   const doubles = session.settings.format === "doubles"
   const mine = result.shots.filter((s) => s.side === side && (!doubles || s.playerIndex === slot))
   const shotTypes = Object.fromEntries(SHOT_TYPES.map((t) => [t, mine.filter((s) => s.type === t).length])) as Record<ShotType, number>
-  const smashSpeeds = mine.filter((s) => s.type === "smash" && s.speedKmh).map((s) => s.speedKmh!)
-  const speeds = mine.map((s) => s.speedKmh).filter((v): v is number => v != null)
+  const smashSpeeds = mine.filter((s) => s.type === "smash").map((s) => s.speedKmh)
+  const speeds = mine.map((s) => s.speedKmh)
   const p = result.players.find((x) => x.side === side && x.playerIndex === slot)
   const opp: Side = side === "near" ? "far" : "near"
   return {
@@ -44,8 +45,8 @@ export function statFromResult(result: AnalysisResult, session: Session, side: S
     pointsLost: result.sides[opp].ralliesWon,
     shots: mine.length,
     smashes: shotTypes.smash,
-    fastestKmh: speeds.length ? Math.max(...speeds) : null,
-    avgSmashKmh: smashSpeeds.length ? Math.round(smashSpeeds.reduce((a, b) => a + b, 0) / smashSpeeds.length) : null,
+    fastestKmh: maxKmh(speeds),
+    avgSmashKmh: avgKmh(smashSpeeds),
     distanceM: p?.distanceM ?? 0,
     calories: p?.calories ?? 0,
     topSpeedMs: p?.topSpeedMs ?? 0,

@@ -1,5 +1,6 @@
 import { onsetScore, rhythmRescue } from "./audio"
 import { applyFlight } from "./flight"
+import { avgKmh, maxKmh, measurableKmh } from "./speed"
 import { applyHomography, computeHomography, COURT_L, COURT_W, depthFromNet, dist, markPoints, NET_Y } from "./geometry"
 import {
   SHOT_TYPES,
@@ -393,15 +394,16 @@ export function buildResult(session: Session): AnalysisResult {
     const mine = shots.filter((s) => s.side === side)
     const byType = emptyTypes()
     mine.forEach((s) => byType[s.type]++)
-    const speeds = mine.map((s) => s.speedKmh).filter((v): v is number => v != null && v > 0)
-    const smashes = mine.filter((s) => s.type === "smash" && s.speedKmh != null).map((s) => s.speedKmh!)
+    // Only believable readings count towards fastest / average (see speed.ts).
+    const speeds = mine.map((s) => s.speedKmh)
+    const smashes = mine.filter((s) => s.type === "smash").map((s) => s.speedKmh)
     sides[side] = {
       side,
       shots: mine.length,
       byType,
       ralliesWon: rallies.filter((r) => r.winner === side).length,
-      fastestKmh: speeds.length ? Math.max(...speeds) : null,
-      avgSmashKmh: smashes.length ? Math.round(smashes.reduce((a, b) => a + b, 0) / smashes.length) : null,
+      fastestKmh: maxKmh(speeds),
+      avgSmashKmh: avgKmh(smashes),
     }
   }
 
@@ -428,7 +430,7 @@ export function buildResult(session: Session): AnalysisResult {
   }
 
   const fastest = shots.reduce<Shot | null>(
-    (best, s) => (s.speedKmh != null && (!best || s.speedKmh > best.speedKmh!) ? s : best),
+    (best, s) => (measurableKmh(s.speedKmh) != null && (!best || s.speedKmh! > best.speedKmh!) ? s : best),
     null
   )
   const playTimeS = rallies.reduce((a, r) => a + r.durationS, 0)

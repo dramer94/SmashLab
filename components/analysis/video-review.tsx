@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { ChevronLeft, ChevronRight, Download, Film, Pause, Play, Plus, Trash2 } from "lucide-react"
 import { buildOverlayModel, drawOverlay, REPLAY_AFTER, REPLAY_BEFORE, REPLAY_RATE, SIDE_COLORS, type OverlayOptions } from "@/lib/analysis/overlay"
 import { SHOT_LABELS } from "@/lib/analysis/engine"
+import { fmtKmh, roundKmh } from "@/lib/analysis/speed"
 import { SHOT_TYPES, type AnalysisResult, type Session, type Shot, type ShotEdit, type Side } from "@/lib/analysis/types"
 import { drawEndCard, END_CARD_S, focusView, playCrowd, playHit, replayIds, type Brand, type Effects } from "@/lib/analysis/effects"
 
@@ -521,14 +522,14 @@ export function VideoReview({
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-white/10 bg-[var(--card)] p-3 text-sm">
           <span className="font-semibold text-white">Rally {selected.rallyIndex + 1}, shot {selected.indexInRally + 1}</span>
           <span className="text-gray-400">at {fmt(selected.t - start)} · {SHOT_LABELS[selected.type]} by {session.settings.players[selected.side].map((p) => p.name).join(" / ")}</span>
-          {selected.speedKmh != null && <span className="text-gray-400">· ~{selected.speedKmh} km/h</span>}
+          {selected.speedKmh != null && <span className="text-gray-400">· {fmtKmh(selected.speedKmh)}{roundKmh(selected.speedKmh) != null ? " (estimate)" : " (not measurable)"}</span>}
         </div>
       ) : selected ? (
         <div className="rounded-lg border border-white/10 bg-[var(--card)] p-3">
           <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
             <span className="font-semibold text-white">Rally {selected.rallyIndex + 1}, shot {selected.indexInRally + 1}</span>
             <span className="text-gray-400">at {fmt(selected.t - start)}</span>
-            {selected.speedKmh != null && <span className="text-gray-400">· ~{selected.speedKmh} km/h</span>}
+            {selected.speedKmh != null && <span className="text-gray-400">· {fmtKmh(selected.speedKmh)}{roundKmh(selected.speedKmh) != null ? " (estimate)" : " (not measurable)"}</span>}
             {selected.manual && <span className="rounded bg-white/10 px-1.5 text-xs text-gray-300">added by you</span>}
             <button
               type="button"

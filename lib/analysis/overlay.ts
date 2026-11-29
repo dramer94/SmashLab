@@ -3,6 +3,7 @@ import { positionAt, SHOT_LABELS } from "./engine"
 import { DEFAULT_EFFECTS, THEMES, type Effects, type View } from "./effects"
 import type { AnalysisResult, Pt, Session, Shot, Side } from "./types"
 import { drawTelemetry } from "./telemetry"
+import { fmtKmh, roundKmh } from "./speed"
 
 /** Playback speed of slow-motion replays. */
 export const REPLAY_RATE = 0.35
@@ -372,7 +373,7 @@ export function drawOverlay(
   }
 
   if (lastShot && t - lastShot.t < 1.6 && inRally) {
-    const label = caps(`${SHOT_LABELS[lastShot.type]}${lastShot.speedKmh ? ` · ${lastShot.speedKmh} km/h` : ""}`)
+    const label = caps(`${SHOT_LABELS[lastShot.type]}${roundKmh(lastShot.speedKmh) != null ? ` · ${fmtKmh(lastShot.speedKmh)}` : ""}`)
     ctx.font = `700 ${20 * u}px system-ui, sans-serif`
     const tw = ctx.measureText(label).width
     const x = W / 2 - tw / 2 - 14 * u
@@ -436,7 +437,7 @@ export function drawOverlay(
     ctx.strokeStyle = "rgba(239,68,68,0.85)"
     ctx.lineWidth = 6 * u
     ctx.strokeRect(3 * u, 3 * u, W - 6 * u, H - 6 * u)
-    const label = `REPLAY · ${SHOT_LABELS[replay.type].toUpperCase()}${replay.speedKmh ? ` · ${replay.speedKmh} KM/H` : ""} · SLOW MOTION`
+    const label = `REPLAY · ${SHOT_LABELS[replay.type].toUpperCase()}${roundKmh(replay.speedKmh) != null ? ` · ${fmtKmh(replay.speedKmh).toUpperCase()}` : ""} · SLOW MOTION`
     ctx.font = `800 ${16 * u}px system-ui, sans-serif`
     ctx.textBaseline = "middle"
     const tw = ctx.measureText(label).width

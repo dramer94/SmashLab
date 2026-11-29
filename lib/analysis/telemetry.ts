@@ -1,5 +1,6 @@
 import { applyHomography, COURT_L, COURT_W, courtLines, dist } from "./geometry"
 import { positionAt, SHOT_LABELS } from "./engine"
+import { fmtKmh, roundKmh } from "./speed"
 import type { Effects } from "./effects"
 import type { OverlayModel, OverlayOptions } from "./overlay"
 import type { Pt, Shot, ShotType, Side } from "./types"
@@ -346,7 +347,7 @@ export function drawTelemetry(
     ctx.fillText(SHOT_LABELS[lastShot.type].toUpperCase(), bx + 12 * u, by + 34 * u)
     ctx.font = `600 ${11 * u}px ${MONO}`
     ctx.fillStyle = NEON[lastShot.side]
-    const who = `${name(lastShot.side, lastShot.playerIndex).toUpperCase()}${lastShot.speedKmh && lastShot.speedKmh <= 260 ? ` · ~${lastShot.speedKmh} KM/H` : ""}`
+    const who = `${name(lastShot.side, lastShot.playerIndex).toUpperCase()}${roundKmh(lastShot.speedKmh) != null ? ` · ${fmtKmh(lastShot.speedKmh).toUpperCase()}` : ""}`
     ctx.fillText(who, bx + 12 * u, by + 52 * u)
   }
 

@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { prisma } from "@/lib/prisma"
 import { weekStart } from "@/lib/analysis/profile"
+import { roundKmh } from "@/lib/analysis/speed"
 
 export const metadata: Metadata = {
   title: "Rally Analysis leaderboard",
@@ -30,12 +31,12 @@ async function board(since: Date | null) {
       .slice(0, 20)
   return {
     shots: rows((g) => g._sum.shots),
-    smash: rows((g) => g._max.fastestKmh),
+    smash: rows((g) => roundKmh(g._max.fastestKmh)),
     distance: rows((g) => g._sum.distanceM),
   }
 }
 
-function Board({ title, unit, rows, digits = 0 }: { title: string; unit: string; rows: Row[]; digits?: number }) {
+function Board({ title, unit, rows, digits = 0, approx = false }: { title: string; unit: string; rows: Row[]; digits?: number; approx?: boolean }) {
   return (
     <div className="rounded-xl border border-white/10 bg-[var(--card)] p-4 sm:p-5">
       <h2 className="mb-3 font-semibold text-white">{title}</h2>
@@ -48,7 +49,7 @@ function Board({ title, unit, rows, digits = 0 }: { title: string; unit: string;
               <span className={`w-6 text-right font-bold tabular-nums ${i < 3 ? "text-amber-300" : "text-gray-500"}`}>{i + 1}</span>
               <span className="min-w-0 flex-1 truncate text-gray-200">{r.name}</span>
               <span className="text-xs text-gray-500">{r.videos} video{r.videos > 1 ? "s" : ""}</span>
-              <span className="w-24 text-right font-semibold tabular-nums text-white">{r.value.toFixed(digits)} {unit}</span>
+              <span className="w-24 text-right font-semibold tabular-nums text-white">{approx ? "≈ " : ""}{r.value.toFixed(digits)} {unit}</span>
             </li>
           ))}
         </ol>
@@ -87,7 +88,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
       ) : (
         <div className="grid gap-6 lg:grid-cols-3">
           <Board title="Most shots" unit="shots" rows={data.shots} />
-          <Board title="Fastest smash" unit="km/h" rows={data.smash} />
+          <Board title="Fastest smash (estimate)" unit="km/h" rows={data.smash} approx />
           <Board title="Most court covered" unit="m" rows={data.distance} />
         </div>
       )}

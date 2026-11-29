@@ -1,4 +1,5 @@
 import { positionAt, SHOT_LABELS } from "./engine"
+import { fmtKmh, measurableKmh, roundKmh } from "./speed"
 import type { AnalysisResult, Pt, Session, Shot, Side } from "./types"
 
 /** Look of the recorded video. Saved with each analysis. */
@@ -118,7 +119,7 @@ export function replayIds(result: AnalysisResult, session: Session, effects: Eff
   const auto = new Set<string>()
   if (effects.autoReplay) {
     // Best shot of each rally (smashes first, then speed); keep the top three.
-    const score = (s: Shot) => (s.type === "smash" ? 1000 : 0) + (s.speedKmh ?? 0)
+    const score = (s: Shot) => (s.type === "smash" ? 1000 : 0) + (measurableKmh(s.speedKmh) ?? 0)
     const best = new Map<number, Shot>()
     for (const s of result.shots) {
       if (s.speedKmh == null || result.rallies[s.rallyIndex].shots.length < 3) continue
@@ -206,8 +207,8 @@ export function playerTitles(result: AnalysisResult, session: Session): Title[] 
     const mvp = mates.reduce((a, b) => (b.shots > a.shots ? b : a), mates[0])
     if (mvp) titles.push({ title: "MVP", name: mvp.name, side: winner, value: `${result.sides[winner].ralliesWon} points won` })
   }
-  const smash = result.shots.filter((s) => s.type === "smash" && s.speedKmh).sort((a, b) => b.speedKmh! - a.speedKmh!)[0]
-  if (smash) titles.push({ title: "Smash king", name: name(smash.side, smash.playerIndex), side: smash.side, value: `${smash.speedKmh} km/h` })
+  const smash = result.shots.filter((s) => s.type === "smash" && measurableKmh(s.speedKmh) != null).sort((a, b) => b.speedKmh! - a.speedKmh!)[0]
+  if (smash) titles.push({ title: "Smash king", name: name(smash.side, smash.playerIndex), side: smash.side, value: `${fmtKmh(smash.speedKmh)} (estimate)` })
   const runner = [...result.players].sort((a, b) => b.distanceM - a.distanceM)[0]
   if (runner && runner.distanceM > 0) titles.push({ title: "Court runner", name: runner.name, side: runner.side, value: `${runner.distanceM.toFixed(0)} m covered` })
   const busiest = [...result.players].sort((a, b) => b.shots - a.shots)[0]
@@ -274,7 +275,7 @@ export function drawEndCard(
     [String(t.shots), "shots"],
     [String(t.rallies), "rallies"],
     [`${t.longestRallyShots}`, "longest rally"],
-    [t.fastest?.speedKmh ? `${t.fastest.speedKmh}` : "–", "fastest km/h"],
+    [roundKmh(t.fastest?.speedKmh) != null ? `≈${roundKmh(t.fastest?.speedKmh)}` : "—", "fastest km/h (est.)"],
   ]
   const colW = Math.min(170 * u, (W * 0.8) / stats.length)
   stats.forEach(([v, l], i) => {
@@ -396,5 +397,5 @@ export function playCrowd(ctx: BaseAudioContext, out: AudioNode, intensity = 1) 
 
 /** Label used under the hit flash / ticker. */
 export function shotLabel(s: Shot) {
-  return `${SHOT_LABELS[s.type]}${s.speedKmh ? ` · ${s.speedKmh} km/h` : ""}`
+  return `${SHOT_LABELS[s.type]}${roundKmh(s.speedKmh) != null ? ` · ${fmtKmh(s.speedKmh)}` : ""}`
 }

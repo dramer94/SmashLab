@@ -4,6 +4,7 @@ import { useMemo, useState } from "react"
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { CourtSvg } from "./court-svg"
 import { SHOT_LABELS } from "@/lib/analysis/engine"
+import { fmtKmh, roundKmh } from "@/lib/analysis/speed"
 import { SIDE_COLORS } from "@/lib/analysis/overlay"
 import { COURT_L, COURT_W } from "@/lib/analysis/geometry"
 import { SHOT_TYPES, type AnalysisResult, type Rally, type Session, type ShotType, type Side } from "@/lib/analysis/types"
@@ -28,7 +29,7 @@ export function SummaryTiles({ result }: { result: AnalysisResult }) {
       <Tile label="Shots" value={String(t.shots)} sub={`${t.tempoShotsPerMin || 0} per minute in play`} />
       <Tile label="Rallies" value={String(t.rallies)} sub={`${t.avgShotsPerRally} shots on average`} />
       <Tile label="Longest rally" value={`${t.longestRallyShots} shots`} sub={`${t.longestRallyS.toFixed(1)} s longest`} />
-      <Tile label="Fastest shot" value={t.fastest ? `${t.fastest.speedKmh} km/h` : "–"} sub={t.fastest ? `${SHOT_LABELS[t.fastest.type]} · estimate` : "needs tracked players"} />
+      <Tile label="Fastest shot" value={t.fastest ? fmtKmh(t.fastest.speedKmh) : "–"} sub={t.fastest ? `${SHOT_LABELS[t.fastest.type]} · estimate` : "needs tracked players"} />
       <Tile label="Ball in play" value={`${t.playTimeS.toFixed(0)} s`} sub="serve to last hit, all rallies" />
       <Tile label="Points" value={`${result.sides.near.ralliesWon}–${result.sides.far.ralliesWon}`} sub="near – far" />
     </div>
@@ -65,7 +66,7 @@ export function PlayersTable({ result, session }: { result: AnalysisResult; sess
                 <td className="py-2 text-right tabular-nums text-gray-200">{p.distanceM.toFixed(0)} m</td>
                 <td className="py-2 text-right tabular-nums text-gray-200">{p.topSpeedMs ? `${p.topSpeedMs.toFixed(1)} m/s` : "–"}</td>
                 <td className="py-2 text-right tabular-nums text-gray-200">{p.calories.toFixed(0)} kcal</td>
-                <td className="py-2 text-right tabular-nums text-gray-200">{result.sides[p.side].fastestKmh ? `${result.sides[p.side].fastestKmh} km/h` : "–"}</td>
+                <td className="py-2 text-right tabular-nums text-gray-200">{result.sides[p.side].fastestKmh ? fmtKmh(result.sides[p.side].fastestKmh) : "–"}</td>
               </tr>
             ))}
           </tbody>
@@ -216,7 +217,7 @@ export function CourtMap({ result, session, onShot }: { result: AnalysisResult; 
         </CourtSvg>
         {hovered && (
           <div className="pointer-events-none absolute left-1/2 top-2 -translate-x-1/2 whitespace-nowrap rounded-md border border-white/10 bg-[#111827] px-2 py-1 text-xs text-gray-200">
-            Rally {hovered.rallyIndex + 1} · {SHOT_LABELS[hovered.type]}{hovered.speedKmh ? ` · ~${hovered.speedKmh} km/h` : ""}
+            Rally {hovered.rallyIndex + 1} · {SHOT_LABELS[hovered.type]}{hovered.speedKmh != null ? ` · ${fmtKmh(hovered.speedKmh)} (estimate)` : ""}
           </div>
         )}
       </div>
@@ -305,7 +306,7 @@ export function RallyList({
                       className="rounded-md border px-1.5 py-0.5 text-xs text-gray-200 hover:bg-white/5"
                       style={{ borderColor: SIDE_COLORS[s.side] + "99" }}
                     >
-                      {SHOT_LABELS[s.type]}{s.speedKmh && (s.type === "smash" || s.type === "drive") ? ` ${s.speedKmh}` : ""}
+                      {SHOT_LABELS[s.type]}{s.speedKmh != null && (s.type === "smash" || s.type === "drive") ? ` ${roundKmh(s.speedKmh) != null ? `≈${roundKmh(s.speedKmh)}` : "—"}` : ""}
                     </button>
                   </span>
                 ))}
