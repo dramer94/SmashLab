@@ -9,6 +9,7 @@ import { EffectsPanel } from "@/components/analysis/effects-panel"
 import { SaveShareCard } from "@/components/analysis/save-share"
 import { CoachPanel } from "@/components/analysis/coach-panel"
 import { RecognisePlayers } from "@/components/analysis/recognise-players"
+import { RallySheet } from "@/components/analysis/rally-sheet"
 import { loadBrand, saveBrand, withDefaults, type Brand } from "@/lib/analysis/effects"
 import { CourtMap, PlayersTable, RallyList, ShotTypeChart, SummaryTiles } from "@/components/analysis/results-panels"
 import { decodeAudio, detectOnsets, MIN_CANDIDATE_RISE_DB, onsetScore } from "@/lib/analysis/audio"
@@ -78,7 +79,7 @@ export function AnalysisApp() {
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState<SavedEntry[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [seekRequest, setSeekRequest] = useState<{ t: number; n: number } | null>(null)
+  const [seekRequest, setSeekRequest] = useState<{ t: number; n: number; play?: boolean } | null>(null)
   const [dragOver, setDragOver] = useState(false)
   const abortRef = useRef<AbortController | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -215,6 +216,8 @@ export function AnalysisApp() {
         manualShots: prev?.manualShots ?? [],
         edits: prev?.edits ?? {},
         winners: prev?.winners ?? {},
+        endings: prev?.endings,
+        rallyFixes: prev?.rallyFixes,
         hasAudio: !!audio,
         markTime: draft.frameTime,
         offCamera: tracked.offCamera,
@@ -468,6 +471,17 @@ export function AnalysisApp() {
                 brand={brand}
               />
               <div className="mt-4">
+                <RallySheet
+                  session={session}
+                  result={result}
+                  update={update}
+                  onReplay={(t) => {
+                    setSeekRequest({ t, n: Date.now(), play: true })
+                    document.getElementById("review")?.scrollIntoView({ behavior: "smooth", block: "nearest" })
+                  }}
+                />
+              </div>
+              <div className="mt-4">
                 <EffectsPanel
                   session={session}
                   effects={effects}
@@ -505,7 +519,12 @@ export function AnalysisApp() {
             result={result}
             session={session}
             onRally={(r) => { setSeekRequest({ t: r.start - 0.8, n: Date.now() }); setSelectedId(r.shots[0]?.id ?? null) }}
-            onToggleWinner={(r) => update((s) => ({ ...s, winners: { ...s.winners, [r.id]: other(r.winner) } }))}
+            onToggleWinner={(r) => update((s) => {
+              const e = s.endings?.[r.id]
+              // A tap-sheet answer outranks `winners`, so change it there.
+              if (e) return { ...s, endings: { ...s.endings, [r.id]: { ...e, winner: other(r.winner) } } }
+              return { ...s, winners: { ...s.winners, [r.id]: other(r.winner) } }
+            })}
             onShot={goShot}
           />
 

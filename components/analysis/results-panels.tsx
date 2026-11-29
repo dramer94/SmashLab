@@ -290,7 +290,7 @@ export function RallyList({
                 title="Change who won this rally"
               >
                 <span className="h-2 w-2 rounded-full" style={{ background: SIDE_COLORS[r.winner] }} />
-                {sideName(session, r.winner)} won{r.winnerSource === "manual" ? " ✓" : r.winnerSource === "landing" ? " (shuttle seen landing)" : ""}
+                {sideName(session, r.winner)} won{r.winnerSource === "manual" || r.winnerSource === "ending" ? " ✓" : r.winnerSource === "landing" ? " (shuttle seen landing)" : ""}
               </button>
               <span className="w-12 text-right font-semibold tabular-nums text-white">{r.scoreAfter.near}–{r.scoreAfter.far}</span>
             </div>

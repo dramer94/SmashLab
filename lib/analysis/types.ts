@@ -61,6 +61,16 @@ export interface ShotEdit {
   replay?: boolean
 }
 
+/** How a rally ended, as told by the user on the rally-end tap sheet. */
+export type EndingHow = "net" | "out" | "missed" | "winner" | "serve"
+
+export interface RallyEnding {
+  winner: Side | null
+  how: EndingHow | null
+  /** Who hit the last shot (last racket to touch the shuttle); null = not sure. */
+  lastBy?: { side: Side; playerIndex: number } | null
+}
+
 export interface AnalysisSettings {
   format: MatchFormat
   /** Minimum detection score (dB, see onsetScore) for a sound to count as a shot. */
@@ -101,6 +111,11 @@ export interface Session {
   edits: Record<string, ShotEdit>
   /** Rally winner overrides keyed by the rally's first shot id. */
   winners: Record<string, Side>
+  /** How each rally really ended (tap sheet), keyed by the rally's first shot id. */
+  endings?: Record<string, RallyEnding>
+  /** Rally grouping fixes, by first shot id: `join` = play went on, merge into
+   *  the rally before; `notRally` = not a rally, drop its heard shots. */
+  rallyFixes?: { join?: string[]; notRally?: string[] }
   hasAudio: boolean
   /** Video time of the frame the court was marked on (the reference camera view). */
   markTime?: number
@@ -148,7 +163,9 @@ export interface Rally {
   shots: Shot[]
   server: Side
   winner: Side
-  winnerSource: "manual" | "landing" | "next-serve" | "last-hitter"
+  winnerSource: "ending" | "manual" | "landing" | "next-serve" | "last-hitter"
+  /** The user's answer from the rally-end tap sheet, if any. */
+  ending?: RallyEnding
   /** Where the shuttle came down after the last shot, if it was seen. */
   landing: Landing | null
   serverSource: "manual" | "sound" | "score"

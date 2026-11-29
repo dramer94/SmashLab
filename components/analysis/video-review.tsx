@@ -45,7 +45,7 @@ export function VideoReview({
   onSelect: (id: string | null) => void
   onEditShot: (id: string, edit: ShotEdit) => void
   onAddShot: (t: number) => void
-  seekRequest: { t: number; n: number } | null
+  seekRequest: { t: number; n: number; play?: boolean } | null
 }) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -155,7 +155,9 @@ export function VideoReview({
   }, [start, end])
 
   useEffect(() => {
-    if (seekRequest) seek(seekRequest.t)
+    if (!seekRequest) return
+    seek(seekRequest.t)
+    if (seekRequest.play) videoRef.current?.play().catch(() => {})
   }, [seekRequest, seek])
 
   const previewReplay = useCallback((shot: Shot) => {
