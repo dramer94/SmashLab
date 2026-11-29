@@ -116,7 +116,7 @@ export function ShuttleScan({ session, result, videoUrl, update }: { session: Se
             <span className="text-sm text-gray-400">rallies</span>
           </div>
           <p className="text-sm text-gray-400">
-            Rallies now follow the shuttle: sounds with no shuttle flying are dropped, and hits after the shuttle stopped are trimmed. A rally split in two may still need sounds with no shuttle flying are dropped, and a rally broken by a quiet patch is joined back.quot;Play went onsounds with no shuttle flying are dropped, and a rally broken by a quiet patch is joined back.quot; in the sheet. Rallies you already checked are left as you set them.
+            Rallies now follow the shuttle: sounds with no shuttle flying are dropped, and hits after the shuttle stopped are trimmed. A rally split in two may still need &quot;Play went on&quot; in the sheet. Rallies you already checked are left as you set them.
           </p>
           {last && (
             <p className="flex items-center gap-1 text-xs text-gray-500">
