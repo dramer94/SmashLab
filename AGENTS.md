@@ -77,4 +77,12 @@ Videos live in Amer's Google Drive "Badminton Video" folder, symlinked into
   runs in 1/1000 of the frame, ~8–10 KB JSON per 5 min). `model.shuttle` = that path, else the old sparse
   `Session.shuttle` (short trail only, no graph). `findLanding` still reads only `Session.shuttle`.
   The flight graph is the shuttle's height IN THE PICTURE (no units) over 3 s; hidden with < 8 points.
+- Body lines: optional slow "pose scan" (`components/analysis/pose-scan.tsx`, `lib/analysis/pose.ts`, RTMPose-s ONNX
+  11 MB, Apache-2.0, in `public/models/`). Crops come from the tracked foot positions (no person detector), so
+  players on other courts are never drawn. `Session.pose` lives in IndexedDB (`pose-store.ts`), never in
+  localStorage; shares go through `share-fit.ts` (halves the rate, then drops pose, to stay under 380 KB).
+  Lab runner: `scripts/rally-lab/pose-run.py`; check: `npx tsx scripts/rally-lab/pose-check.ts`.
+- Results page (Kreeda-style): `score.ts` (score /100 + level from reply time, movement, known endings; never
+  shot types; anchors checked by `scripts/rally-lab/score-check.ts`), `shot-cards.tsx` (real thumbnails only from
+  a local video, drawn cards otherwise), `coverage.ts` + `coverage-intensity.tsx`, `flight-panels.tsx`.
 - Never draw empty values (0 m, 0.0 km/h, 0 %, —) or empty boxes; shot speeds only via `speed.ts`.

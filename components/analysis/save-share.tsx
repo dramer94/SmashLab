@@ -5,6 +5,7 @@ import { useEffect, useState } from "react"
 import { Check, Copy, Link2, Loader2, UserRound } from "lucide-react"
 import { AuthForm, type SessionUser } from "@/components/account/auth-form"
 import { statFromResult } from "@/lib/analysis/profile"
+import { fitForShare, type FitAction } from "@/lib/analysis/share-fit"
 import type { AnalysisResult, Session, Side } from "@/lib/analysis/types"
 import { parseYouTubeId } from "@/lib/analysis/youtube"
 
@@ -16,6 +17,7 @@ export function SaveShareCard({ session, result, update }: { session: Session; r
   const [msg, setMsg] = useState<string | null>(null)
   const [title, setTitle] = useState(session.video.name.replace(/\.[^.]+$/, ""))
   const [copied, setCopied] = useState(false)
+  const [poseFit, setPoseFit] = useState<FitAction>("none")
   const [yt, setYt] = useState(session.youtube ? `https://youtu.be/${session.youtube.id}` : "")
   const ytBad = yt.trim() !== "" && !parseYouTubeId(yt)
 
@@ -76,7 +78,10 @@ export function SaveShareCard({ session, result, update }: { session: Session; r
       const { shareId: _drop, savedAt: _drop2, ...data } = session
       void _drop
       void _drop2
-      const { id } = await post("/api/share", { title, data })
+      // Body lines give way first if the page would be too big (halved, then left out).
+      const fit = fitForShare(data)
+      const { id } = await post("/api/share", { title, data: fit.data })
+      setPoseFit(fit.pose)
       update((s) => ({ ...s, shareId: id }))
     } catch (e) {
       setMsg((e as Error).message)
@@ -160,6 +165,7 @@ export function SaveShareCard({ session, result, update }: { session: Session; r
               </div>
             )}
             {shareUrl ? (
+              <>
               <div className="flex items-center gap-2">
                 <input readOnly value={shareUrl} aria-label="Share link" className="min-w-0 flex-1 rounded-md border border-white/10 bg-[var(--background)] px-2.5 py-1.5 text-xs text-gray-200" onFocus={(e) => e.target.select()} />
                 <button
@@ -179,6 +185,12 @@ export function SaveShareCard({ session, result, update }: { session: Session; r
                   New link
                 </button>
               </div>
+              {poseFit !== "none" && (
+                <p className="mt-2 text-xs text-gray-500">
+                  {poseFit === "thinned" ? "Body lines are shared at half the frame rate so the page fits." : "Body lines were left out of the link: the page would be too big. They still show here."}
+                </p>
+              )}
+              </>
             ) : (
               <div className="flex gap-2">
                 <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={100} aria-label="Title of the shared page" className="min-w-0 flex-1 rounded-md border border-white/10 bg-[var(--background)] px-2.5 py-1.5 text-sm text-white focus:border-blue-500 focus:outline-none" />

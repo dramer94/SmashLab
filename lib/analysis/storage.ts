@@ -1,3 +1,4 @@
+import { deletePose } from "./pose-store"
 import type { Session, VideoMeta } from "./types"
 
 const PREFIX = "smashlab.analysis."
@@ -36,11 +37,14 @@ export function loadSession(id: string): Session | null {
 
 export function saveSession(s: Session, shots: number): boolean {
   return safe(() => {
-    localStorage.setItem(PREFIX + s.id, JSON.stringify(s))
+    // Body lines are kept in IndexedDB (pose-store.ts), never here: too big.
+    const { pose: _pose, ...kept } = s
+    void _pose
+    localStorage.setItem(PREFIX + s.id, JSON.stringify(kept))
     const list = listSaved().filter((e) => e.id !== s.id)
     list.unshift({ id: s.id, name: s.video.name, updatedAt: s.updatedAt, duration: s.range.end - s.range.start, shots })
     // Keep the 12 most recent analyses; drop older ones to stay within storage limits.
-    for (const old of list.splice(12)) localStorage.removeItem(PREFIX + old.id)
+    for (const old of list.splice(12)) { localStorage.removeItem(PREFIX + old.id); void deletePose(old.id) }
     localStorage.setItem(INDEX, JSON.stringify(list))
     return true
   }, false)
@@ -49,6 +53,7 @@ export function saveSession(s: Session, shots: number): boolean {
 export function deleteSession(id: string) {
   safe(() => {
     localStorage.removeItem(PREFIX + id)
+    void deletePose(id)
     localStorage.setItem(INDEX, JSON.stringify(listSaved().filter((e) => e.id !== id)))
   }, undefined)
 }
