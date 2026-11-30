@@ -8,6 +8,10 @@ import { RallyTimeline } from "@/components/analysis/rally-timeline"
 import { RallyEndingsList } from "@/components/analysis/rally-sheet"
 import { VideoReview } from "@/components/analysis/video-review"
 import { YouTubePlayer } from "@/components/analysis/youtube-player"
+import { ScoreCard } from "@/components/analysis/score-card"
+import { ShotCards } from "@/components/analysis/shot-cards"
+import { CoverageIntensity } from "@/components/analysis/coverage-intensity"
+import { FlightPanels } from "@/components/analysis/flight-panels"
 import { buildResult } from "@/lib/analysis/engine"
 import { buildOverlayModel } from "@/lib/analysis/overlay"
 import { withDefaults, type Brand } from "@/lib/analysis/effects"
@@ -100,6 +104,11 @@ export function SharedResults({ session }: { session: Session }) {
           </div>
         )}
       </div>
+      <ScoreCard session={session} result={result} />
+      {/* Real thumbnails only from the viewer's own file (made in memory); YouTube viewers get drawn cards. */}
+      <ShotCards session={session} result={result} videoUrl={fileUrl} selectedId={selectedId} onShot={goShot} />
+      <CoverageIntensity session={session} result={result} onSeek={hasVideo ? seek : undefined} />
+      <FlightPanels session={session} result={result} onSeek={hasVideo ? seek : undefined} />
       <SummaryTiles result={result} />
       <RallyTimeline session={session} result={result} onSeek={seek} />
       <RallyEndingsList session={session} result={result} onReplay={seek} />

@@ -12,6 +12,11 @@ import { RecognisePlayers } from "@/components/analysis/recognise-players"
 import { RallySheet } from "@/components/analysis/rally-sheet"
 import { ShuttleScan } from "@/components/analysis/shuttle-scan"
 import { RallyTimeline } from "@/components/analysis/rally-timeline"
+import { ScoreCard } from "@/components/analysis/score-card"
+import { ShotCards } from "@/components/analysis/shot-cards"
+import { CoverageIntensity } from "@/components/analysis/coverage-intensity"
+import { FlightPanels } from "@/components/analysis/flight-panels"
+import { PoseScan } from "@/components/analysis/pose-scan"
 import { loadBrand, saveBrand, withDefaults, type Brand } from "@/lib/analysis/effects"
 import { CourtMap, PlayersTable, RallyList, ShotTypeChart, SummaryTiles } from "@/components/analysis/results-panels"
 import { decodeAudio, detectOnsets, MIN_CANDIDATE_RISE_DB, onsetScore } from "@/lib/analysis/audio"
@@ -291,6 +296,12 @@ export function AnalysisApp() {
     document.getElementById("review")?.scrollIntoView({ behavior: "smooth", block: "start" })
   }
 
+  /** Play the video from analysis time t (rally dots, flight panels). */
+  const playFrom = (t: number) => {
+    setSeekRequest({ t, n: Date.now(), play: true })
+    document.getElementById("review")?.scrollIntoView({ behavior: "smooth", block: "start" })
+  }
+
   const editShot = useCallback((id: string, edit: ShotEdit) => {
     update((s) => {
       if (edit.deleted && s.manualShots.some((m) => m.id === id)) {
@@ -456,8 +467,6 @@ export function AnalysisApp() {
             </div>
           )}
 
-          <SummaryTiles result={result} />
-
           <div id="review" className="grid scroll-mt-20 gap-6 lg:grid-cols-3">
             <div className="min-w-0 lg:col-span-2">
               <VideoReview
@@ -472,6 +481,12 @@ export function AnalysisApp() {
                 effects={effects}
                 brand={brand}
               />
+              <div className="mt-4 space-y-4">
+                <ScoreCard session={session} result={result} />
+                <ShotCards session={session} result={result} videoUrl={videoUrl} selectedId={selectedId} onShot={goShot} />
+                <CoverageIntensity session={session} result={result} onSeek={playFrom} />
+                <FlightPanels session={session} result={result} onSeek={playFrom} />
+              </div>
               <div className="mt-4">
                 <RallySheet
                   session={session}
@@ -485,6 +500,9 @@ export function AnalysisApp() {
               </div>
               <div className="mt-4">
                 <ShuttleScan session={session} result={result} videoUrl={videoUrl} update={update} />
+              </div>
+              <div className="mt-4">
+                <PoseScan session={session} result={result} videoUrl={videoUrl} update={update} />
               </div>
               <div className="mt-4">
                 <RallyTimeline
@@ -512,6 +530,8 @@ export function AnalysisApp() {
               <SaveShareCard session={session} result={result} update={update} />
             </div>
           </div>
+
+          <SummaryTiles result={result} />
 
           <div className="grid gap-6 lg:grid-cols-3">
             <div className="min-w-0 space-y-6 lg:col-span-2">
