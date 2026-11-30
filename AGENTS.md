@@ -33,6 +33,14 @@ runner `lib/analysis/tracknet.ts`) → the user's tap-sheet fixes win last
 commentary (`lib/analysis/commentary.ts`) and coach (`coach.ts`, `scout.ts`).
 Measured weak spots: ~1 in 4 hits missed, who-hit-it in doubles, shot types; automatic
 rally endings 11/28 sound-only, 18/28 with the shuttle scan; split rallies are not rejoined.
+Who hit it (`lib/analysis/hitter.ts`, `buildResult(s, { hitter })`): default `"moved"` = sides
+alternate, the partner who moved more in the 0.4 s before, never a tracked "player" > 1 m outside
+the court (spectator). Opt-in `"shuttle"`: side = the shuttle's side of the net line in the picture
+at the hit (camera at the net post), partner = body/wrist nearest the shuttle. Not on by default:
+`npx tsx scripts/rally-lab/hitter-check.ts` (11 last-shot labels + 9 hits judged from frames in
+`lab-data/hitter-key.json`) shows only +1 side / +1 partner, within noise; TrackNet false points
+on players and missing tracks (a player untracked for seconds) break it. Pure pose reading is in
+`pose-data.ts` (re-exported by `pose.ts`) so the engine never imports the model code.
 
 ## Club videos: the standard flow
 

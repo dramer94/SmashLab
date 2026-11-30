@@ -1,5 +1,6 @@
 import { onsetScore, rhythmRescue } from "./audio"
 import { applyFlight } from "./flight"
+import { hitterScene, pickPlayer, shuttleAtHit } from "./hitter"
 import { avgKmh, maxKmh, measurableKmh } from "./speed"
 import { applyHomography, computeHomography, COURT_L, COURT_W, depthFromNet, dist, markPoints, NET_Y } from "./geometry"
 import {
@@ -218,9 +219,20 @@ export function keepPlausibleHits(list: Onset[], track: TrackFrame[], minGap = 0
   })
 }
 
-export function buildResult(session: Session): AnalysisResult {
+export interface BuildOptions {
+  /** Who hit each shot (hitter.ts):
+   *  - "moved" (default): sides alternate, the partner who moved more, never a
+   *    tracked spectator standing > 1 m outside the court;
+   *  - "shuttle": side and partner from the shuttle at the hit when the scan saw
+   *    it, else as "moved". Off by default: not clearly better yet (hitter-check.ts);
+   *  - "legacy": the old rule exactly (for the checks' baseline). */
+  hitter?: "moved" | "shuttle" | "legacy"
+}
+
+export function buildResult(session: Session, opts: BuildOptions = {}): AnalysisResult {
   const { settings, range, track, edits } = session
   const slots = settings.format === "doubles" ? 2 : 1
+  const scene = opts.hitter === "shuttle" ? hitterScene(session) : null
 
   type Raw = { id: string; t: number; manual: boolean; level: number | null }
   const usable = session.onsets.filter(
@@ -303,13 +315,25 @@ export function buildResult(session: Session): AnalysisResult {
     const rallyShots: Shot[] = []
     let side = server
     g.forEach((r, i) => {
-      if (i > 0) side = edits[r.id]?.side ?? other(side)
-      // Doubles: the hitter is the partner who was moving more just before contact.
+      // Side: the user's pin, else the shuttle's side of the net at the hit
+      // (hitter.ts), else alternate (the first shot: the server).
+      const seen = scene
+        ? shuttleAtHit(scene, r.t, slots === 2 ? {
+            near: [0, 1].map((k) => positionAt(track, "near", k, r.t)),
+            far: [0, 1].map((k) => positionAt(track, "far", k, r.t)),
+          } : undefined)
+        : null
+      side = edits[r.id]?.side ?? seen?.side ?? (i > 0 ? other(side) : side)
+      // Doubles: the partner nearest the shuttle at the hit, else the one who
+      // was moving more just before contact; spectators off court never count.
       let playerIndex = 0
       if (slots === 2) {
-        const m0 = movedOver(track, side, 0, r.t - 0.4, r.t)
-        const m1 = movedOver(track, side, 1, r.t - 0.4, r.t)
-        playerIndex = m1 > m0 ? 1 : 0
+        const feet = [0, 1].map((k) => positionAt(track, side, k, r.t))
+        const moved = [0, 1].map((k) => movedOver(track, side, k, r.t - 0.4, r.t))
+        const at = seen && seen.side === side ? seen.at : null
+        playerIndex = opts.hitter === "legacy"
+          ? (moved[1] > moved[0] ? 1 : 0)
+          : pickPlayer(scene, side, r.t, feet, moved, at).playerIndex
       }
       rallyShots.push({
         id: r.id,
