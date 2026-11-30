@@ -138,7 +138,18 @@ export interface Session {
   flight?: { start: number; bins: number[] }
   /** Shuttle positions found in the video (normalised image coords). */
   shuttle?: { t: number; x: number; y: number }[]
+  /** Dense shuttle path kept from the TrackNet scan (shuttle-path.ts). Not read by findLanding. */
+  shuttlePath?: ShuttlePath
+  /** Body joints from the optional pose scan (pose.ts). In memory and shared JSON; never in localStorage. */
+  pose?: PoseTrack
 }
+
+/** Shuttle positions from the TrackNet scan, moving points only. xy = x0,y0,x1,y1… in 1/1000 of the frame. */
+export interface ShuttlePath { v: 1; fps: number; runs: { t: number; xy: number[] }[] }
+
+/** 13 joints per player-frame: nose, shoulders, elbows, wrists, hips, knees, ankles.
+ *  d = base64 of 10-bit x + 10-bit y per joint (1/1022 of the frame, 1023 = not seen). */
+export interface PoseTrack { v: 1; fps: number; runs: { t: number; side: Side; slot: number; n: number; d: string }[] }
 
 export interface Shot {
   id: string
