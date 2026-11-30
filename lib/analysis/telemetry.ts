@@ -582,6 +582,12 @@ export function drawTelemetry(
         const rows: [string, string][] = []
         if (d >= 1) rows.push(["DIST", `${d.toFixed(0)} m`])
         if (v != null) rows.push(["SPEED", `≈ ${v.toFixed(0)} km/h`])
+        // Nothing measured yet: say so plainly instead of leaving a blank card.
+        if (!rows.length && !sh) {
+          ctx.font = `500 ${9 * u}px ${MONO}`
+          ctx.fillStyle = "#8b96b8"
+          ctx.fillText("ON COURT · NO DATA YET", cx + 10 * u, top + 30 * u * k)
+        }
         rows.forEach(([key, val], r) => {
           const y = top + (30 + 13 * r) * u * k
           ctx.font = `500 ${9 * u}px ${MONO}`
