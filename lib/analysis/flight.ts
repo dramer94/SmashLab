@@ -62,13 +62,28 @@ export function buildFlight(
     for (let i = Math.max(0, Math.floor((s.start - start) / r.binS)); i < Math.min(n, Math.ceil((s.end - start) / r.binS)); i++) bins[i] = 0
   }
   pts.forEach((p, i) => {
-    const moving = [pts[i - 1], pts[i + 1]].some(
-      (q) => q && Math.abs(q.t - p.t) <= r.neighbourS && Math.hypot(q.x - p.x, q.y - p.y) / (Math.abs(q.t - p.t) * 30) >= r.minMove
-    )
+    const moving = isMoving(pts, i, r)
     const b = Math.floor((p.t - start) / r.binS)
     if (moving && b >= 0 && b < n && bins[b] >= 0) bins[b]++
   })
   return { start, bins }
+}
+
+/**
+ * The "moving shuttle" rule: point i of a time-sorted list counts when a
+ * neighbour within `neighbourS` is at least `minMove` away per 1/30 s.
+ * A resting or hand-held shuttle sits still and fails it.
+ */
+export function isMoving(
+  pts: { t: number; x: number; y: number }[],
+  i: number,
+  rules: Partial<FlightRules> = {}
+): boolean {
+  const r = { ...FLIGHT_DEFAULTS, ...rules }
+  const p = pts[i]
+  return [pts[i - 1], pts[i + 1]].some(
+    (q) => !!q && Math.abs(q.t - p.t) <= r.neighbourS && Math.hypot(q.x - p.x, q.y - p.y) / (Math.abs(q.t - p.t) * 30) >= r.minMove
+  )
 }
 
 /** Share of scanned bins in [a, b] with flight seen; null when none of it was scanned. */

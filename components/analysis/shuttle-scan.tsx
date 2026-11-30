@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { Check, Loader2, Undo2, Wind } from "lucide-react"
 import { buildResult } from "@/lib/analysis/engine"
 import { buildFlight } from "@/lib/analysis/flight"
+import { packShuttle } from "@/lib/analysis/shuttle-path"
 import { loadTrackNet, modelCached, onCameraWindows, scanShuttle, TRACKNET_BYTES, type Backend, type ScanProgress, type TrackNetModel } from "@/lib/analysis/tracknet"
 import type { AnalysisResult, Session } from "@/lib/analysis/types"
 
@@ -87,7 +88,9 @@ export function ShuttleScan({ session, result, videoUrl, update }: { session: Se
       try { if (localStorage.getItem("smashlab.tracknet.debug")) console.info("[tracknet-points]", JSON.stringify(r.points)) } catch { /* private mode */ }
       try { localStorage.setItem(SPEED_KEY, String(scanS / Math.max(1, r.seconds))) } catch { /* private mode */ }
       setSpeed(scanS / Math.max(1, r.seconds))
-      update((s) => ({ ...s, flight }))
+      // Keep the moving shuttle path too (flight line + graph on the video, ~10 KB per 5 min).
+      const shuttlePath = packShuttle(r.points)
+      update((s) => ({ ...s, flight, shuttlePath }))
       setLast({ backend: r.backend, fps: r.fps, seconds: r.seconds, points: r.points.length })
       setState({ kind: "idle" })
     } catch (e) {
@@ -123,7 +126,7 @@ export function ShuttleScan({ session, result, videoUrl, update }: { session: Se
               <Check className="h-3.5 w-3.5 text-green-400" /> Took {duration(last.seconds)} on the {last.backend === "webgpu" ? "graphics chip" : "processor"} ({last.fps} frames a second), shuttle seen in {last.points.toLocaleString()} frames.
             </p>
           )}
-          <button type="button" className={btn} onClick={() => update((s) => ({ ...s, flight: undefined }))}>
+          <button type="button" className={btn} onClick={() => update((s) => ({ ...s, flight: undefined, shuttlePath: undefined }))}>
             <Undo2 className="h-4 w-4" /> Undo: back to sound only
           </button>
         </div>

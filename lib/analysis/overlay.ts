@@ -4,6 +4,8 @@ import { DEFAULT_EFFECTS, THEMES, type Effects, type View } from "./effects"
 import type { AnalysisResult, Pt, Session, Shot, Side } from "./types"
 import { drawTelemetry, type HudFrame } from "./telemetry"
 import { fmtKmh, roundKmh } from "./speed"
+import { shuttlePoints, type ShuttlePoint } from "./shuttle-path"
+import { sentEvents, type SentEvent } from "./zones"
 
 /** Playback speed of slow-motion replays. */
 export const REPLAY_RATE = 0.35
@@ -18,6 +20,12 @@ export interface OverlayOptions {
   miniMap: boolean
   labels: boolean
   shuttle?: boolean
+  /** Telemetry: the shuttle's on-screen flight graph (needs the shuttle scan). */
+  flightGraph?: boolean
+  /** Telemetry: where each side sent the shuttle, as % marks on court between rallies. */
+  zones?: boolean
+  /** Telemetry: body lines from the pose scan. */
+  pose?: boolean
 }
 
 function lowerBound(arr: { t: number }[], t: number) {
@@ -36,6 +44,12 @@ export interface OverlayModel {
   courtToImage: Homography | null
   /** Cumulative running distance per player, aligned with session.track. */
   cumulative: Record<string, number[]>
+  /** Shuttle points for drawing (scan path, else the sparse tracker), time-sorted. */
+  shuttle: ShuttlePoint[]
+  /** True when `shuttle` came from the scan (dense enough for a flight line and graph). */
+  shuttleDense: boolean
+  /** Every shot with a known destination, for the zone marks (zones.ts). */
+  zones: SentEvent[]
 }
 
 export function buildOverlayModel(session: Session, result: AnalysisResult): OverlayModel {
@@ -66,7 +80,8 @@ export function buildOverlayModel(session: Session, result: AnalysisResult): Ove
       cumulative[`${side}${s}`] = arr
     }
   }
-  return { session, result, courtToImage, cumulative }
+  const sp = shuttlePoints(session)
+  return { session, result, courtToImage, cumulative, shuttle: sp.points, shuttleDense: sp.dense, zones: sentEvents(result) }
 }
 
 function trackIndexAt(track: { t: number }[], t: number) {
@@ -233,8 +248,8 @@ export function drawOverlay(
   }
 
   // Shuttle trail: the last 0.35 s of seen positions, fading out behind the head.
-  if (opts.shuttle !== false && session.shuttle?.length && !offCam) {
-    const pts = session.shuttle
+  if (opts.shuttle !== false && model.shuttle.length && !offCam) {
+    const pts = model.shuttle
     const i1 = lowerBound(pts, t + 0.001)
     const i0 = lowerBound(pts, t - 0.35)
     const seg = pts.slice(i0, i1).filter((p, k, a) => k === 0 || p.t - a[k - 1].t < 0.15)

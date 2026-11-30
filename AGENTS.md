@@ -62,4 +62,19 @@ Videos live in Amer's Google Drive "Badminton Video" folder, symlinked into
 - 9:16 shows the FULL frame width (1080×608, a little above centre, blurred copy behind) so all four
   doubles players are in shot; "Zoom in (vertical)" is the optional ~70 % crop. On-picture marks scale with
   the picture (`HudFrame.worldUnit`), the HUD with the canvas (`unit`).
-- Never draw empty values (0 m, 0.0 km/h, —); shot speeds only via `speed.ts`.
+- TV-style fixed corners, all from `hudSlots(layout, W, H, u)` in `telemetry.ts`. `full`: scorebug top-left,
+  pressure meter top-centre, minimap top-right, player cards stacked down the left, flight graph bottom-left,
+  shot call-out bottom-right, honesty tag bottom-centre. `compact`: same corners, no player cards, smaller
+  boxes. `vertical`: score / pressure / minimap above the video band, call-out + flight graph under it.
+  Name tags are pushed out of those boxes (smallest move), then separated from each other.
+- On the picture: rings + name tags, body lines (`drawPose` in `pose-draw.ts`, toggle "Body lines"), the shuttle's
+  flight since the last hit in the hitter's colour, zone % marks between rallies (`zones.ts`: where each side
+  sent it = where the reply was hit, else `rally.landing`; 4 zones a half; ≥ 4 placed shots per side).
+  Zone marks are drawn after the players and nudged wholly inside the video frame, out of the HUD boxes, name
+  tags and each other (hidden if no spot within ~2 mark widths). The flight graph fades out 1 s after the
+  rally's last hit, so nothing stale shows between rallies.
+- Shuttle data: the scan keeps `Session.shuttlePath` (`shuttle-path.ts` `packShuttle`: moving points only, 15 fps,
+  runs in 1/1000 of the frame, ~8–10 KB JSON per 5 min). `model.shuttle` = that path, else the old sparse
+  `Session.shuttle` (short trail only, no graph). `findLanding` still reads only `Session.shuttle`.
+  The flight graph is the shuttle's height IN THE PICTURE (no units) over 3 s; hidden with < 8 points.
+- Never draw empty values (0 m, 0.0 km/h, 0 %, —) or empty boxes; shot speeds only via `speed.ts`.

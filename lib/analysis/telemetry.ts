@@ -4,6 +4,9 @@ import { fmtKmh, roundKmh } from "./speed"
 import type { Effects } from "./effects"
 import type { OverlayModel, OverlayOptions } from "./overlay"
 import type { Pt, Rally, Shot, ShotType, Side } from "./types"
+import { drawPose } from "./pose-draw"
+import { flightProfile, pointsBetween } from "./shuttle-path"
+import { zonesFromEvents } from "./zones"
 
 /**
  * "Telemetry" HUD: a sports-analysis look (player cards with distance, speed
@@ -11,12 +14,14 @@ import type { Pt, Rally, Shot, ShotType, Side } from "./types"
  * call-out and a minimap with movement trails). Everything shown comes from
  * the analysis; speeds and shot types are estimates and say so.
  *
- * Three layouts share the same pieces:
+ * Three layouts share the same pieces, each in a fixed corner (`hudSlots`), TV style:
  * - "full": landscape, everything (owner view, shared page ≥ 600 px wide, 16:9 export).
- * - "compact": narrow landscape boxes (a phone): scorebug, pressure bar, shot
- *   call-out, minimap and name tags; no player cards.
+ * - "compact": narrow landscape boxes (a phone): no player cards, smaller boxes.
  * - "vertical": a 9:16 canvas (Reels / TikTok export) with the video in a band:
- *   score and pressure at the top, minimap top right, call-out at the bottom.
+ *   score, pressure and minimap above it, shot call-out and flight graph below.
+ * On the picture: rings and name tags (kept out of the HUD boxes), body lines
+ * (pose-draw.ts), the shuttle's flight since the last hit, and zone % marks
+ * (where each side sent the shuttle) between rallies.
  *
  * Nothing empty is drawn: no "0 m", no "0.0 km/h", no "—", and the pressure
  * bar is hidden until a rally gives it something to measure.
@@ -40,16 +45,6 @@ const DEFENCE: ShotType[] = ["clear", "lift"]
 const NEON: Record<Side, string> = { far: "#ff3d9a", near: "#22e1ff" }
 const PANEL = "rgba(6,10,22,0.78)"
 const MONO = "ui-monospace, 'SF Mono', Menlo, Consolas, monospace"
-
-function lowerBound(arr: { t: number }[], t: number) {
-  let lo = 0, hi = arr.length
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1
-    if (arr[mid].t < t) lo = mid + 1
-    else hi = mid
-  }
-  return lo
-}
 
 /** Panel with a cut corner and a neon edge, like a broadcast graphics card. */
 function card(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, edge: string, u: number, lit = false) {
@@ -103,6 +98,116 @@ export function pressureAt(rally: Rally | null, t: number): number | null {
   const prior = 0.6
   const f = (far + prior) / (far + near + 2 * prior)
   return Math.max(0.1, Math.min(0.9, f))
+}
+
+/** Seconds of flight shown in the flight graph. */
+const GRAPH_S = 3
+
+export interface HudSlots {
+  pad: number
+  /** Scorebug team-name width, row height, score-box width; baseline of the LIVE line. */
+  sbW: number
+  rowH: number
+  boxW: number
+  liveY: number
+  /** Scorebug + LIVE line, top left. */
+  score: Rect
+  /** Pressure meter card (outer) and its bar, top centre. */
+  pressure: Rect
+  pressureBar: Rect
+  /** Player cards stacked down the left (full layout only). */
+  cards: Rect[]
+  /** Minimap card (outer) and the court drawn inside it, top right. */
+  map: Rect
+  mapInner: Rect
+  /** Flight graph: bottom left (under the video band when vertical). */
+  graph: Rect
+  /** Shot call-out: bottom right (under the video band when vertical). */
+  callout: Rect
+  /** Baseline of the honesty tag, bottom centre. */
+  tagY: number
+}
+
+/**
+ * Fixed corners for every HUD piece, TV style: each piece always sits in the
+ * same place, and name tags on the picture keep out of these boxes.
+ *
+ *   full      scorebug top-left, pressure top-centre, minimap top-right,
+ *             player cards stacked down the left, flight graph bottom-left,
+ *             shot call-out bottom-right, honesty tag bottom-centre.
+ *   compact   the same without player cards, smaller boxes and graph.
+ *   vertical  score / pressure / minimap above the video band; call-out and
+ *             flight graph under it (`frame` = where the band sits).
+ */
+export function hudSlots(layout: HudLayout, W: number, H: number, u: number, o: { frame?: Rect; players?: number } = {}): HudSlots {
+  const compact = layout === "compact"
+  const vertical = layout === "vertical"
+  const pad = (compact ? 8 : 14) * u
+  const sbW = (compact ? 128 : vertical ? 230 : 250) * u
+  const rowH = (compact ? 18 : vertical ? 28 : 26) * u
+  const boxW = (compact ? 24 : 34) * u
+  const liveY = pad + 2 * (rowH + 3 * u) + 10 * u
+  const score: Rect = { x: pad, y: pad, w: sbW + boxW, h: compact ? 2 * rowH + 3 * u : liveY + 8 * u - pad }
+
+  // Minimap, top right.
+  const mmH = (vertical ? 150 : Math.min(compact ? 96 : 190, (H / u) * 0.42)) * u
+  const mmW = (mmH * COURT_W) / COURT_L
+  const lab = (compact ? 12 : 22) * u, side = (compact ? 6 : 10) * u
+  const mapInner: Rect = { x: W - mmW - pad - 10 * u, y: pad + lab, w: mmW, h: mmH }
+  const map: Rect = { x: mapInner.x - side, y: pad, w: mmW + 2 * side, h: mmH + lab + side }
+
+  // Pressure meter between the scorebug and the minimap.
+  const pctW = (compact ? 28 : 60) * u
+  const padX = pctW + (compact ? 6 : 10) * u
+  const mh = (compact ? 8 : 16) * u
+  let mx: number, mw: number, my: number
+  if (compact) {
+    const left = score.x + score.w + 10 * u, right = map.x - 8 * u
+    mx = left + padX
+    mw = Math.max(60 * u, right - left - 2 * padX)
+    my = pad + 6 * u
+  } else if (vertical) {
+    const left = pad, right = map.x - 10 * u
+    mx = left + padX
+    mw = Math.max(80 * u, right - left - 2 * padX)
+    my = liveY + 30 * u
+  } else {
+    const left = score.x + score.w + 20 * u, right = map.x - 20 * u
+    mw = Math.max(120 * u, Math.min(460 * u, right - left - 2 * padX))
+    mx = (left + right) / 2 - mw / 2
+    my = pad + 14 * u
+  }
+  const pressureBar: Rect = { x: mx, y: my, w: mw, h: mh }
+  const pressure: Rect = { x: mx - padX, y: my - (compact ? 6 : 12) * u, w: mw + 2 * padX, h: mh + (compact ? 22 : 34) * u }
+
+  // Bottom row (or under the video band when vertical).
+  let graph: Rect, callout: Rect
+  const tagY = H - pad
+  if (vertical) {
+    const bw = 330 * u, bh = 62 * 1.2 * u, gh = 90 * u, gap = 12 * u
+    const band = o.frame ? Math.min(H, o.frame.y + o.frame.h) : H * 0.62
+    const y = Math.min(band + 16 * u, tagY - 14 * u - gh - gap - bh)
+    callout = { x: W / 2 - bw / 2, y, w: bw, h: bh }
+    graph = { x: W / 2 - bw / 2, y: y + bh + gap, w: bw, h: gh }
+  } else {
+    const k = compact ? 0.62 : 1
+    const bw = 250 * k * u, bh = 62 * k * u
+    callout = { x: W - pad - bw, y: H - pad - bh, w: bw, h: bh }
+    const gw = (compact ? 120 : 220) * u, gh = (compact ? 46 : 78) * u
+    graph = { x: pad, y: H - pad - gh, w: gw, h: gh }
+  }
+
+  // Player cards down the left, between the scorebug and the flight graph.
+  const cards: Rect[] = []
+  const n = layout === "full" ? o.players ?? 0 : 0
+  if (n) {
+    const gap = 6 * u, top = score.y + score.h + 10 * u
+    const room = graph.y - 10 * u - top
+    const ch = Math.max(40 * u, Math.min(52 * u, (room - gap * (n - 1)) / n))
+    const cw = Math.min(210 * u, W * 0.24)
+    for (let i = 0; i < n; i++) cards.push({ x: pad, y: top + i * (ch + gap), w: cw, h: ch })
+  }
+  return { pad, sbW, rowH, boxW, liveY, score, pressure, pressureBar, cards, map, mapInner, graph, callout, tagY }
 }
 
 export function drawTelemetry(
@@ -176,13 +281,17 @@ export function drawTelemetry(
 
   const compact = layout === "compact"
   const vertical = layout === "vertical"
-  const pad = (compact ? 8 : 14) * u
-  const sbW = (compact ? 128 : vertical ? 230 : 250) * u
-  const rowH = (compact ? 18 : vertical ? 28 : 26) * u
-  const boxW = (compact ? 24 : 34) * u
-  const liveY = pad + 2 * (rowH + 3 * u) + 10 * u
-  /** Bottom of the HUD strip along the top; name tags never go above it. */
-  const hudBottom = compact ? pad + 2 * (rowH + 3 * u) : vertical ? liveY + 80 * u : liveY + 12 * u + 52 * u
+  const S = hudSlots(layout, W, H, u, { frame: fr, players: layout === "full" ? 2 * slots : 0 })
+  const { pad, sbW, rowH, boxW, liveY } = S
+  // Flight graph only during a rally: it fades out over 1 s after the rally's last hit,
+  // so no stale stub of the last rally shows between rallies.
+  const rallyLastT = rally ? Math.max(rally.end, ...rally.shots.map((s) => s.t)) : 0
+  const graphAlpha = rally ? Math.max(0, Math.min(1, 1 - (t - rallyLastT))) : 0
+  const graphOn = opts.flightGraph !== false && model.shuttleDense && !offCam && graphAlpha > 0
+  // The HUD's fixed boxes: name tags and zone marks on the picture keep out of them.
+  const blocks: Rect[] = [S.score, S.pressure, S.callout, ...S.cards]
+  if (opts.miniMap) blocks.push(S.map)
+  if (graphOn) blocks.push(S.graph)
 
   ctx.save()
   ctx.lineCap = "round"
@@ -225,13 +334,30 @@ export function drawTelemetry(
         }
       }
     }
-    // Keep each tag on screen and below the top HUD strip (the stem stays on the player),
-    // THEN separate tags that overlap: clamping after separating could stack two tags
-    // on the same spot, which read as one tag with a garbled clipped line under it.
-    const floor = hudBottom + 4 * wu
+    // Tags stay on screen and out of the HUD's fixed boxes (the stem stays on the player).
+    // Clamp and move out of boxes FIRST, then separate overlapping tags: clamping after
+    // separating could stack two tags on one spot (read as one tag with a garbled line).
+    const m = 4 * wu
+    const hit = (x: number, y: number, w: number) =>
+      blocks.find((b) => x < b.x + b.w + m && b.x < x + w + m && y < b.y + b.h + m && b.y < y + tagH + m)
+    const onScreen = (x: number, y: number, w: number) => x >= 0 && x + w <= W && y >= 0 && y + tagH <= H
     for (const g of tags) {
       g.x = Math.max(2 * wu, Math.min(W - g.w - 2 * wu, g.x))
-      g.y = Math.max(g.y, floor)
+      g.y = Math.max(2 * wu, g.y)
+      for (let k = 0; k < 3; k++) {
+        const b = hit(g.x, g.y, g.w)
+        if (!b) break
+        // Smallest move that clears the box: below it, or to its left / right.
+        const moves = [
+          { x: g.x, y: b.y + b.h + m + 1 },
+          { x: b.x - g.w - m - 1, y: g.y },
+          { x: b.x + b.w + m + 1, y: g.y },
+        ].filter((q) => onScreen(q.x, q.y, g.w))
+        if (!moves.length) break
+        moves.sort((p, q) => Math.hypot(p.x - g.x, p.y - g.y) - Math.hypot(q.x - g.x, q.y - g.y))
+        g.x = moves[0].x
+        g.y = moves[0].y
+      }
     }
     tags.sort((a, b) => b.y - a.y)
     for (let i = 0; i < tags.length; i++) {
@@ -239,7 +365,7 @@ export function drawTelemetry(
         const a = tags[i], b = tags[j]
         if (a.x < b.x + b.w + 4 * wu && b.x < a.x + a.w + 4 * wu && Math.abs(a.y - b.y) < tagH + 4 * wu) {
           const up = b.y - tagH - 6 * wu
-          a.y = up >= floor ? up : b.y + tagH + 6 * wu
+          a.y = up >= 2 * wu && !hit(a.x, up, a.w) ? up : b.y + tagH + 6 * wu
         }
       }
     }
@@ -257,26 +383,119 @@ export function drawTelemetry(
       ctx.stroke()
     }
   }
+  if (opts.pose !== false && !offCam) drawPose(ctx, session, t, { vx, vy, wu, colors: NEON })
+
+  // ---- Zone % marks on court, between rallies (where each side sent the shuttle) ----
+  // Drawn after the players so a foot ring never covers a number; name tags count as obstacles.
+  if (opts.zones !== false && courtToImage && !offCam && rally && !inRally) {
+    const fade = Math.min(1, (t - rally.end - 1.5) / 0.5)
+    ctx.save()
+    ctx.globalAlpha = Math.max(0, fade)
+    // Each mark stays wholly inside the visible video frame and out of the HUD boxes
+    // (and off marks already drawn): smallest nudge that clears, else the mark is hidden.
+    const vis: Rect = { x: Math.max(0, fr.x), y: Math.max(0, fr.y), w: Math.min(W, fr.x + fr.w) - Math.max(0, fr.x), h: Math.min(H, fr.y + fr.h) - Math.max(0, fr.y) }
+    const placed: Rect[] = tags.map((g) => ({ x: g.x, y: g.y, w: g.w, h: tagH }))
+    const zm = 3 * wu
+    const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.w + zm && b.x < a.x + a.w + zm && a.y < b.y + b.h + zm && b.y < a.y + a.h + zm
+    const inside = (r: Rect) => r.x >= vis.x && r.y >= vis.y && r.x + r.w <= vis.x + vis.w && r.y + r.h <= vis.y + vis.h
+    const free = (r: Rect) => inside(r) && !blocks.some((b) => overlaps(r, b)) && !placed.some((b) => overlaps(r, b))
+    const placeMark = (cx: number, cy: number, rx: number, ry: number): { x: number; y: number } | null => {
+      const box = (x: number, y: number): Rect => ({ x: x - rx, y: y - ry, w: 2 * rx, h: 2 * ry })
+      // Pull into the frame first, then try the smallest moves out of whatever it overlaps.
+      const x0 = Math.max(vis.x + rx, Math.min(vis.x + vis.w - rx, cx))
+      const y0 = Math.max(vis.y + ry, Math.min(vis.y + vis.h - ry, cy))
+      if (free(box(x0, y0))) return { x: x0, y: y0 }
+      const cands: { x: number; y: number }[] = []
+      for (const b of [...blocks, ...placed]) {
+        if (!overlaps(box(x0, y0), b)) continue
+        cands.push({ x: b.x + b.w + zm + rx + 1, y: y0 }, { x: b.x - zm - rx - 1, y: y0 }, { x: x0, y: b.y + b.h + zm + ry + 1 }, { x: x0, y: b.y - zm - ry - 1 })
+      }
+      cands.sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy))
+      const best = cands.find((q) => free(box(q.x, q.y)))
+      // Never drift far from the zone it labels (more than ~2 mark widths): hide instead.
+      return best && Math.hypot(best.x - cx, best.y - cy) <= 4 * rx ? best : null
+    }
+    for (const z of zonesFromEvents(model.zones, t)) {
+      const color = NEON[z.by]
+      for (const q of z.zones) {
+        if (!q.count) continue // never a "0 %" mark
+        const p = { x: q.x + q.w / 2, y: q.y + q.h / 2 }
+        const raw = toImg(p)
+        const rx = Math.max(16 * wu, Math.min(pxPerM(p) * 0.75, 48 * wu))
+        const at = placeMark(raw.x, raw.y, rx, rx * 0.38)
+        if (!at) continue
+        placed.push({ x: at.x - rx, y: at.y - rx * 0.38, w: 2 * rx, h: 0.76 * rx })
+        const c = at
+        ctx.fillStyle = color + "38"
+        ctx.strokeStyle = color
+        ctx.lineWidth = 1.5 * wu
+        ctx.beginPath()
+        ctx.ellipse(c.x, c.y, rx, rx * 0.38, 0, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.stroke()
+        ctx.font = `800 ${12 * wu}px ${MONO}`
+        const s = `${q.pct}%`
+        ctx.shadowColor = "rgba(0,0,0,0.85)"
+        ctx.shadowBlur = 4 * wu
+        ctx.fillStyle = "#ffffff"
+        ctx.fillText(s, c.x - ctx.measureText(s).width / 2, c.y)
+        ctx.shadowBlur = 0
+      }
+    }
+    ctx.restore()
+  }
 
   // ---- Shuttle trail ---------------------------------------------------------
-  if (opts.shuttle !== false && session.shuttle?.length && !offCam) {
-    const pts = session.shuttle
-    const seg = pts.slice(lowerBound(pts, t - 0.5), lowerBound(pts, t + 0.001)).filter((p, k, a) => k === 0 || p.t - a[k - 1].t < 0.15)
-    if (seg.length && t - seg[seg.length - 1].t < 0.12) {
-      for (let k = 1; k < seg.length; k++) {
-        const f = k / seg.length
-        ctx.strokeStyle = `rgba(56,232,255,${0.15 + 0.8 * f})`
-        ctx.lineWidth = (1 + 3 * f) * wu
+  // With the scan's path: the whole flight since the last hit, in the hitter's colour.
+  // Without it: the old sparse tracker's last half second.
+  if (opts.shuttle !== false && model.shuttle.length && !offCam) {
+    const pts = model.shuttle
+    if (model.shuttleDense) {
+      const fromHit = lastShot && inRally && t - lastShot.t < 3 ? lastShot.t - 0.05 : t - 0.6
+      const seg = pointsBetween(pts, Math.max(fromHit, t - 3), t + 0.001)
+      const end = seg[seg.length - 1]
+      if (seg.length >= 2 && t - end.t < 0.3) {
+        const color = lastShot && inRally ? NEON[lastShot.side] : "#38e8ff"
+        const t0 = seg[0].t, span = Math.max(0.2, end.t - t0)
+        ctx.save()
+        ctx.shadowColor = color
+        ctx.shadowBlur = 8 * wu
+        ctx.strokeStyle = color
+        for (let k = 1; k < seg.length; k++) {
+          if (seg[k].t - seg[k - 1].t > 0.25) continue // lost for a moment: no straight jump
+          const f = (seg[k].t - t0) / span
+          ctx.globalAlpha = 0.25 + 0.75 * f
+          ctx.lineWidth = (1.5 + 2.5 * f) * wu
+          ctx.beginPath()
+          ctx.moveTo(vx(seg[k - 1].x), vy(seg[k - 1].y))
+          ctx.lineTo(vx(seg[k].x), vy(seg[k].y))
+          ctx.stroke()
+        }
+        ctx.globalAlpha = 1
+        ctx.fillStyle = "#ffffff"
         ctx.beginPath()
-        ctx.moveTo(vx(seg[k - 1].x), vy(seg[k - 1].y))
-        ctx.lineTo(vx(seg[k].x), vy(seg[k].y))
-        ctx.stroke()
-      }
-      for (const q of seg.filter((_, k) => k % 2 === 0)) {
-        ctx.fillStyle = "rgba(160,245,255,0.9)"
-        ctx.beginPath()
-        ctx.arc(vx(q.x), vy(q.y), 2.5 * wu, 0, Math.PI * 2)
+        ctx.arc(vx(end.x), vy(end.y), 3.5 * wu, 0, Math.PI * 2)
         ctx.fill()
+        ctx.restore()
+      }
+    } else {
+      const seg = pointsBetween(pts, t - 0.5, t + 0.001).filter((p, k, a) => k === 0 || p.t - a[k - 1].t < 0.15)
+      if (seg.length && t - seg[seg.length - 1].t < 0.12) {
+        for (let k = 1; k < seg.length; k++) {
+          const f = k / seg.length
+          ctx.strokeStyle = `rgba(56,232,255,${0.15 + 0.8 * f})`
+          ctx.lineWidth = (1 + 3 * f) * wu
+          ctx.beginPath()
+          ctx.moveTo(vx(seg[k - 1].x), vy(seg[k - 1].y))
+          ctx.lineTo(vx(seg[k].x), vy(seg[k].y))
+          ctx.stroke()
+        }
+        for (const q of seg.filter((_, k) => k % 2 === 0)) {
+          ctx.fillStyle = "rgba(160,245,255,0.9)"
+          ctx.beginPath()
+          ctx.arc(vx(q.x), vy(q.y), 2.5 * wu, 0, Math.PI * 2)
+          ctx.fill()
+        }
       }
     }
   }
@@ -316,7 +535,6 @@ export function drawTelemetry(
     }
   }
 
-
   // ---- Scorebug, top left ---------------------------------------------------------
   const score = rally && t >= rally.end ? rally.scoreAfter : rally ? result.rallies[rally.index - 1]?.scoreAfter ?? { near: 0, far: 0 } : { near: 0, far: 0 }
   const sbFont = (compact ? 10 : vertical ? 14 : 13) * u
@@ -338,45 +556,37 @@ export function drawTelemetry(
     ctx.fillText(sc, pad + sbW + boxW / 2 - ctx.measureText(sc).width / 2, y + rowH / 2)
   })
   if (!compact) {
-    // (A phone-width box has no room for it: the far players' name tags live there.)
+    // (A phone-width box has no room for it.)
     ctx.font = `600 ${11 * u}px ${MONO}`
     ctx.fillStyle = "#3dffa2"
     ctx.fillText(inRally && rally ? `● LIVE · RALLY ${rally.index + 1} · SHOT ${lastShot!.indexInRally + 1}` : "● BETWEEN RALLIES", pad, liveY)
   }
 
-  // ---- Minimap geometry (drawn last); vertical puts it top right ------------------
-  const mmH = (compact ? Math.min(96, (H / u) * 0.42) : vertical ? 150 : 190) * u
-  const mmW = (mmH * COURT_W) / COURT_L
-  const mmX = W - mmW - pad - 10 * u
-  const mmY = vertical ? pad + 22 * u : H - mmH - pad - 10 * u
-
-  // ---- Player cards: one row across the top (full layout only) --------------------
-  if (layout === "full") {
-    const n = 2 * slots, gap = 8 * u
-    const cw = Math.min(230 * u, (W - 2 * pad - (n - 1) * gap) / n), ch = 52 * u
-    const top = pad + 2 * (rowH + 3 * u) + 22 * u
+  // ---- Player cards: stacked down the left (full layout only) ---------------------
+  if (S.cards.length) {
     let i = 0
     for (const side of ["far", "near"] as Side[]) {
       for (let s = 0; s < slots; s++, i++) {
-        const cx = pad + i * (cw + gap)
+        const { x: cx, y: top, w: cw, h: ch } = S.cards[i]
+        const k = ch / (52 * u) // cards shrink a little on short canvases
         const focused = fx.focus?.side === side && fx.focus.slot === s
         const sh = sharesOf(side, s)
         const barsW = sh ? 36 * u : 0
         card(ctx, cx, top, cw, ch, NEON[side], u, focused)
         ctx.font = `700 ${12 * u}px ${MONO}`
         ctx.fillStyle = NEON[side]
-        ctx.fillText(fit(ctx, `${side === "far" ? "F" : "N"}${s + 1} – ${name(side, s).toUpperCase()}`, cw - 20 * u - barsW), cx + 10 * u, top + 13 * u)
+        ctx.fillText(fit(ctx, `${side === "far" ? "F" : "N"}${s + 1} – ${name(side, s).toUpperCase()}`, cw - 20 * u - barsW), cx + 10 * u, top + 13 * u * k)
         // Only real values: no "0 m" before they move, no speed while standing.
         const d = ti >= 0 ? model.cumulative[`${side}${s}`]?.[ti] ?? 0 : 0
         const v = speedKmh(side, s)
         const rows: [string, string][] = []
         if (d >= 1) rows.push(["DIST", `${d.toFixed(0)} m`])
         if (v != null) rows.push(["SPEED", `≈ ${v.toFixed(0)} km/h`])
-        rows.forEach(([k, val], r) => {
-          const y = top + (30 + 13 * r) * u
+        rows.forEach(([key, val], r) => {
+          const y = top + (30 + 13 * r) * u * k
           ctx.font = `500 ${9 * u}px ${MONO}`
           ctx.fillStyle = "#8b96b8"
-          ctx.fillText(k, cx + 10 * u, y)
+          ctx.fillText(key, cx + 10 * u, y)
           ctx.font = `700 ${12 * u}px ${MONO}`
           ctx.fillStyle = "#f2f6ff"
           ctx.fillText(val, cx + 52 * u, y)
@@ -384,8 +594,8 @@ export function drawTelemetry(
         // Attack / defence bars: share of this player's shots so far (only once they have hit).
         if (sh) {
           const bars: [string, number, string][] = [["A", sh.a, "#ffb020"], ["D", sh.d, "#3dffa2"]]
-          bars.forEach(([lab, f, col], k) => {
-            const bx = cx + cw - 30 * u + k * 12 * u, by = top + 18 * u, bh = 28 * u
+          bars.forEach(([lab, f, col], b) => {
+            const bx = cx + cw - 30 * u + b * 12 * u, by = top + 18 * u * k, bh = 28 * u * k
             ctx.fillStyle = "rgba(255,255,255,0.12)"
             ctx.fillRect(bx, by, 7 * u, bh)
             ctx.fillStyle = col
@@ -399,33 +609,13 @@ export function drawTelemetry(
     }
   }
 
-  // ---- Pressure meter: who is attacking in this rally (hidden between rallies) ----
+  // ---- Pressure meter, top centre: who is attacking in this rally (hidden between rallies) ----
   const f = inRally ? pressureAt(rally, t) : null
   if (f != null) {
-    const mh = (compact ? 8 : 16) * u
+    const { x: mx, y: my, w: mw, h: mh } = S.pressureBar
     const pctW = (compact ? 28 : 60) * u
-    let mx: number, mw: number, my: number
-    if (compact) {
-      const left = pad + sbW + boxW + 10 * u + pctW
-      const right = W - pad - pctW
-      mx = left
-      mw = Math.max(60 * u, right - left)
-      my = pad + 6 * u
-    } else if (vertical) {
-      const left = pad + pctW + 10 * u
-      const right = mmX - 20 * u - pctW
-      mx = left
-      mw = Math.max(80 * u, right - left)
-      my = liveY + 30 * u
-    } else {
-      const left = pad + sbW + 34 * u + 90 * u
-      const right = W - pad - 80 * u
-      mw = Math.max(120 * u, Math.min(460 * u, right - left))
-      mx = left + (right - left - mw) / 2
-      my = pad + 14 * u
-    }
-    const padX = pctW + (compact ? 6 : 10) * u
-    card(ctx, mx - padX, my - (compact ? 6 : 12) * u, mw + 2 * padX, mh + (compact ? 22 : 34) * u, "rgba(140,160,255,0.45)", compact ? u * 0.6 : u)
+    const P = S.pressure
+    card(ctx, P.x, P.y, P.w, P.h, "rgba(140,160,255,0.45)", compact ? u * 0.6 : u)
     const grad = ctx.createLinearGradient(mx, 0, mx + mw, 0)
     grad.addColorStop(0, NEON.far)
     grad.addColorStop(1, NEON.near)
@@ -451,12 +641,68 @@ export function drawTelemetry(
     ctx.fillText(verdict, mx + mw / 2 - ctx.measureText(verdict).width / 2, my + mh + (compact ? 8 : 12) * u)
   }
 
-  // ---- Shot call-out: bottom left (bottom centre when vertical) -------------------
+  // ---- Flight graph, bottom left (under the video when vertical) --------------------
+  // The shuttle's height IN THE PICTURE over the last 3 s: no units, never a speed.
+  if (graphOn) {
+    const prof = flightProfile(model.shuttle, t, GRAPH_S)
+    if (prof) {
+      const G = S.graph
+      const k = compact ? 0.6 : 1
+      ctx.save()
+      ctx.globalAlpha *= graphAlpha
+      card(ctx, G.x, G.y, G.w, G.h, "rgba(56,232,255,0.55)", u * k)
+      ctx.font = `600 ${9 * k * u}px ${MONO}`
+      ctx.fillStyle = "#38e8ff"
+      ctx.fillText("FLIGHT", G.x + 10 * k * u, G.y + 10 * k * u)
+      const px = G.x + 10 * k * u, pw = G.w - 20 * k * u
+      const py = G.y + 20 * k * u, ph = G.h - 28 * k * u
+      let lo = Math.min(...prof.map((p) => p.h)), hi = Math.max(...prof.map((p) => p.h))
+      if (hi - lo < 0.25) { const c = (hi + lo) / 2; lo = c - 0.125; hi = c + 0.125 }
+      const gx = (pt: number) => px + ((pt - (t - GRAPH_S)) / GRAPH_S) * pw
+      const gy = (h: number) => py + ph - ((h - lo) / (hi - lo)) * ph
+      ctx.strokeStyle = "rgba(255,255,255,0.12)"
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.moveTo(px, py + ph)
+      ctx.lineTo(px + pw, py + ph)
+      ctx.stroke()
+      // Hits in the window: a thin tick in the hitter's colour.
+      for (let i = last; i >= 0 && result.shots[i].t >= t - GRAPH_S; i--) {
+        const x = gx(result.shots[i].t)
+        ctx.strokeStyle = NEON[result.shots[i].side] + "aa"
+        ctx.lineWidth = 1.2 * u * k
+        ctx.beginPath()
+        ctx.moveTo(x, py)
+        ctx.lineTo(x, py + ph)
+        ctx.stroke()
+      }
+      ctx.save()
+      ctx.strokeStyle = "#38e8ff"
+      ctx.shadowColor = "#38e8ff"
+      ctx.shadowBlur = 6 * u * k
+      ctx.lineWidth = 2 * u * k
+      ctx.beginPath()
+      prof.forEach((p, i) => {
+        if (i === 0 || p.t - prof[i - 1].t > 0.25) ctx.moveTo(gx(p.t), gy(p.h))
+        else ctx.lineTo(gx(p.t), gy(p.h))
+      })
+      ctx.stroke()
+      ctx.restore()
+      const e = prof[prof.length - 1]
+      if (t - e.t < 0.3) {
+        ctx.fillStyle = "#ffffff"
+        ctx.beginPath()
+        ctx.arc(gx(e.t), gy(e.h), 3 * u * k, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      ctx.restore()
+    }
+  }
+
+  // ---- Shot call-out, bottom right (under the video when vertical) -------------------
   if (lastShot && inRally && t - lastShot.t < 1.8) {
     const k = compact ? 0.62 : vertical ? 1.2 : 1
-    const bw = (vertical ? 330 : 250 * k) * u, bh = 62 * k * u
-    const bx = vertical ? W / 2 - bw / 2 : pad
-    const by = vertical ? Math.min(H - pad - bh - 26 * u, fr.y + fr.h + 28 * u) : H - pad - bh
+    const { x: bx, y: by, w: bw, h: bh } = S.callout
     card(ctx, bx, by, bw, bh, NEON[lastShot.side], u * (compact ? 0.6 : 1), t - lastShot.t < 0.4)
     ctx.font = `600 ${9 * k * u}px ${MONO}`
     ctx.fillStyle = "#8b96b8"
@@ -471,11 +717,11 @@ export function drawTelemetry(
     ctx.fillText(fit(ctx, who, bw - 24 * k * u), bx + 12 * k * u, by + 52 * k * u)
   }
 
-  // ---- Minimap with 3-second trails ------------------------------------------------
+  // ---- Minimap with 3-second trails, top right --------------------------------------
   if (opts.miniMap) {
-    const mh = mmH, mw = mmW, mx = mmX, my = mmY
-    const lab = compact ? 12 : 22
-    card(ctx, mx - (compact ? 6 : 10) * u, my - lab * u, mw + (compact ? 12 : 20) * u, mh + (lab + (compact ? 6 : 10)) * u, "rgba(61,255,162,0.6)", compact ? u * 0.5 : u)
+    const { x: mx, y: my, w: mw, h: mh } = S.mapInner
+    const M = S.map
+    card(ctx, M.x, M.y, M.w, M.h, "rgba(61,255,162,0.6)", compact ? u * 0.5 : u)
     ctx.font = `600 ${(compact ? 7 : 9) * u}px ${MONO}`
     ctx.fillStyle = "#3dffa2"
     ctx.fillText(compact ? "MAP" : "COURT MAP", mx, my - (compact ? 6 : 12) * u)
@@ -521,7 +767,7 @@ export function drawTelemetry(
   ctx.font = `600 ${(compact ? 7 : 10) * u}px ${MONO}`
   const tag = "SMASHLAB · AI ESTIMATES"
   ctx.fillStyle = "rgba(220,230,255,0.7)"
-  ctx.fillText(tag, W / 2 - ctx.measureText(tag).width / 2, H - pad)
+  ctx.fillText(tag, W / 2 - ctx.measureText(tag).width / 2, S.tagY)
   ctx.restore()
 }
 

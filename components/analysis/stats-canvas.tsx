@@ -5,7 +5,7 @@ import { drawOverlay, type OverlayModel, type OverlayOptions } from "@/lib/analy
 import { hudForBox } from "@/lib/analysis/telemetry"
 import type { Effects } from "@/lib/analysis/effects"
 
-const OPTS: OverlayOptions = { courtLines: false, miniMap: true, labels: true, shuttle: true }
+const OPTS: OverlayOptions = { courtLines: false, miniMap: true, labels: true, shuttle: true, flightGraph: true, zones: true, pose: true }
 
 /**
  * The analysis overlay drawn live over a video we do not own the pixels of

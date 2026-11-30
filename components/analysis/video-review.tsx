@@ -84,7 +84,7 @@ export function VideoReview({
   tRef.current = t
   const [playing, setPlaying] = useState(false)
   const [rate, setRate] = useState(1)
-  const [opts, setOpts] = useState<OverlayOptions>({ courtLines: false, miniMap: true, labels: true, shuttle: true })
+  const [opts, setOpts] = useState<OverlayOptions>({ courtLines: false, miniMap: true, labels: true, shuttle: true, flightGraph: true, zones: true, pose: true })
   const [exporting, setExporting] = useState<number | null>(null)
   const [exportUrl, setExportUrl] = useState<{ url: string; ext: string; name: string } | null>(null)
   const [exportError, setExportError] = useState<string | null>(null)
@@ -533,7 +533,16 @@ export function VideoReview({
           </button>
         )}
         <div className="ml-auto flex flex-wrap items-center gap-3 text-sm text-gray-400">
-          {([["shuttle", "Shuttle trail"], ["courtLines", "Court lines"], ["labels", "Names"], ["miniMap", "Mini map"]] as const).map(([k, label]) => (
+          {([
+            ["shuttle", "Shuttle trail"],
+            ["courtLines", "Court lines"],
+            ["labels", "Names"],
+            ["miniMap", "Mini map"],
+            // Telemetry-look extras, offered only when there is something to draw.
+            ...(effects.theme === "telemetry" && model.shuttleDense ? [["flightGraph", "Flight graph"] as const] : []),
+            ...(effects.theme === "telemetry" && model.zones.length ? [["zones", "Zones"] as const] : []),
+            ...(effects.theme === "telemetry" && session.pose ? [["pose", "Body lines"] as const] : []),
+          ] as const).map(([k, label]) => (
             <label key={k} className="inline-flex items-center gap-1.5">
               <input type="checkbox" checked={opts[k] !== false} onChange={(e) => setOpts({ ...opts, [k]: e.target.checked })} className="accent-blue-500" />
               {label}
