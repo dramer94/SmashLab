@@ -4,7 +4,7 @@ import { DEFAULT_EFFECTS, THEMES, type Effects, type View } from "./effects"
 import type { AnalysisResult, Pt, Session, Shot, Side } from "./types"
 import { drawTelemetry, type HudFrame } from "./telemetry"
 import { fmtKmh, roundKmh } from "./speed"
-import { shuttlePoints, type ShuttlePoint } from "./shuttle-path"
+import { cleanShuttle, shuttlePoints, type ShuttlePoint } from "./shuttle-path"
 import { sentEvents, type SentEvent } from "./zones"
 
 /** Playback speed of slow-motion replays. */
@@ -81,7 +81,7 @@ export function buildOverlayModel(session: Session, result: AnalysisResult): Ove
     }
   }
   const sp = shuttlePoints(session)
-  return { session, result, courtToImage, cumulative, shuttle: sp.points, shuttleDense: sp.dense, zones: sentEvents(result) }
+  return { session, result, courtToImage, cumulative, shuttle: sp.dense ? cleanShuttle(sp.points) : sp.points, shuttleDense: sp.dense, zones: sentEvents(result) }
 }
 
 function trackIndexAt(track: { t: number }[], t: number) {

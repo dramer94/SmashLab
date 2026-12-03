@@ -85,6 +85,10 @@ Videos live in Amer's Google Drive "Badminton Video" folder, symlinked into
   runs in 1/1000 of the frame, ~8–10 KB JSON per 5 min). `model.shuttle` = that path, else the old sparse
   `Session.shuttle` (short trail only, no graph). `findLanding` still reads only `Session.shuttle`.
   The flight graph is the shuttle's height IN THE PICTURE (no units) over 3 s; hidden with < 8 points.
+  Drawing uses `cleanShuttle` (overlay model only): drops out-and-back spikes, ruler-straight gap fills that
+  bridge to a false point (a ceiling light), and short or still islands fenced by false jumps (`isJump`: > 0.18
+  frame per 1/15 s). Removes 5–20 % of points on IMG_6224. The hitter pick keeps the RAW points (cleaning cost it
+  12/18 → 9/18 sides on hitter-check).
 - Body lines: optional slow "pose scan" (`components/analysis/pose-scan.tsx`, `lib/analysis/pose.ts`, RTMPose-s ONNX
   11 MB, Apache-2.0, in `public/models/`). Crops come from the tracked foot positions (no person detector), so
   players on other courts are never drawn. `Session.pose` lives in IndexedDB (`pose-store.ts`), never in

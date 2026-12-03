@@ -61,6 +61,78 @@ export function unpackShuttle(path: ShuttlePath): ShuttlePoint[] {
   return out
 }
 
+/**
+ * Picture distance per 1/15 s above which a step is a false jump (the scan
+ * hopping to a ceiling light, a white shoe or a shirt logo), in frame widths with
+ * y scaled to 16:9. Real steps: median ~0.03; a near-court smash ~0.15.
+ */
+const JUMP = 0.18
+const dist = (a: ShuttlePoint, b: ShuttlePoint) => Math.hypot(a.x - b.x, (a.y - b.y) * 9 / 16)
+
+/** True when b can't follow a: too far in the picture for the time between them. */
+export function isJump(a: ShuttlePoint, b: ShuttlePoint): boolean {
+  return dist(a, b) > JUMP * Math.max(1, (b.t - a.t) * FPS)
+}
+
+/**
+ * Removes the scan's false points: single points that jump out and straight back
+ * (spikes), then short islands (< 4 points) cut off by false jumps on both sides.
+ * For DRAWING only (overlay model): the hitter pick needs the raw points near the
+ * racquet, where a real direction change can look like a jump. Pure; keeps the order.
+ */
+export function cleanShuttle(points: ShuttlePoint[]): ShuttlePoint[] {
+  // packShuttle fills gaps of up to 0.27 s with a straight line. When the scan lost
+  // the shuttle and picked up a light, that fill is a long ruler-straight bridge
+  // (equal steps) spanning more than one false jump: drop it and break there.
+  const cut = new Set<ShuttlePoint>()
+  const step = 1 / FPS + 0.01
+  const same = (a: ShuttlePoint, b: ShuttlePoint, c: ShuttlePoint) =>
+    c.t - b.t < step && b.t - a.t < step && Math.abs(c.x - b.x - (b.x - a.x)) <= 0.002 && Math.abs(c.y - b.y - (b.y - a.y)) <= 0.002
+  const fillDrop = new Set<ShuttlePoint>()
+  for (let i = 0; i + 2 < points.length; ) {
+    let j = i + 1
+    while (j + 1 < points.length && same(points[j - 1], points[j], points[j + 1])) j++
+    if (j - i >= 2 && dist(points[i], points[j]) > JUMP) {
+      for (let k = i + 1; k < j; k++) fillDrop.add(points[k])
+      cut.add(points[j])
+    }
+    i = Math.max(i + 1, j)
+  }
+  let pts = fillDrop.size ? points.filter((p) => !fillDrop.has(p)) : points
+  for (let pass = 0; pass < 2; pass++) {
+    pts = pts.filter((p, i, a) => {
+      if (i === 0 || i === a.length - 1) return true
+      const prev = a[i - 1], next = a[i + 1]
+      if (next.t - prev.t > 0.3) return true
+      const out = dist(prev, p), back = dist(p, next), across = dist(prev, next)
+      // Out and straight back: a long one (both steps false jumps), or a shorter one
+      // (> 0.06) that lands back within a quarter of the way. A real shuttle never does.
+      return !((isJump(prev, p) && isJump(p, next) && across < Math.min(out, back) / 2) ||
+        (out > 0.06 && back > 0.06 && across < Math.min(out, back) / 4))
+    })
+  }
+  // Pieces between jumps (or gaps > 0.25 s); a short piece fenced by a jump is false.
+  const pieces: { pts: ShuttlePoint[]; jumpIn: boolean; jumpOut: boolean }[] = []
+  for (const p of pts) {
+    const last = pieces[pieces.length - 1]
+    const prev = last?.pts[last.pts.length - 1]
+    if (prev && p.t - prev.t <= 0.25 && !isJump(prev, p) && !cut.has(p)) last.pts.push(p)
+    else {
+      const jump = !!prev && (cut.has(p) || p.t - prev.t <= 0.25)
+      if (last) last.jumpOut = jump
+      pieces.push({ pts: [p], jumpIn: jump, jumpOut: false })
+    }
+  }
+  // A fenced piece that barely moves is a light or a white mark, not a flying shuttle.
+  // (Most of its points within 0.03 of its middle point; one stray point allowed.)
+  const still = (c: ShuttlePoint[]) => {
+    const mid = (k: "x" | "y") => [...c].sort((a, b) => a[k] - b[k])[c.length >> 1][k]
+    const m = { t: 0, x: mid("x"), y: mid("y") }
+    return c.filter((p) => dist(p, m) < 0.03).length >= c.length * 0.75
+  }
+  return pieces.filter((c) => !(c.jumpIn || c.jumpOut) || (c.pts.length >= 4 && !still(c.pts))).flatMap((c) => c.pts)
+}
+
 const memo = new WeakMap<ShuttlePath, ShuttlePoint[]>()
 
 /**

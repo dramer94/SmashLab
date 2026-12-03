@@ -5,7 +5,7 @@ import type { Effects } from "./effects"
 import type { OverlayModel, OverlayOptions } from "./overlay"
 import type { Pt, Rally, Shot, ShotType, Side } from "./types"
 import { drawPose } from "./pose-draw"
-import { flightProfile, pointsBetween } from "./shuttle-path"
+import { flightProfile, isJump, pointsBetween } from "./shuttle-path"
 import { zonesFromEvents } from "./zones"
 
 /**
@@ -462,7 +462,7 @@ export function drawTelemetry(
         ctx.shadowBlur = 8 * wu
         ctx.strokeStyle = color
         for (let k = 1; k < seg.length; k++) {
-          if (seg[k].t - seg[k - 1].t > 0.25) continue // lost for a moment: no straight jump
+          if (seg[k].t - seg[k - 1].t > 0.25 || isJump(seg[k - 1], seg[k])) continue // lost or a false jump: no straight line
           const f = (seg[k].t - t0) / span
           ctx.globalAlpha = 0.25 + 0.75 * f
           ctx.lineWidth = (1.5 + 2.5 * f) * wu
