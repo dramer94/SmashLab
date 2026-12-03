@@ -60,6 +60,11 @@ When Amer asks to scan / analyse a club video:
 Videos live in Amer's Google Drive "Badminton Video" folder, symlinked into
 `scripts/rally-lab/lab-data/`. Drive can drop local copies: `cat file > /dev/null` first.
 
+Player feet (`vision.ts` `detectBlobs`): foot = bottom of each moving blob. On a glossy floor the player's
+reflection hangs under the shoes as part of the same blob; a narrow "neck" row in the blob's lower half (≤ 40 % of
+the rows around it, ≥ 3 rows below, no more below than above) is taken as the floor line and the rest dropped.
+IMG_6224: rings were up to 0.6 m low before. Bench to check changes on real frames: `.work/rings/cbench.js` (not committed).
+
 ## Stats on the video
 
 - One renderer: `lib/analysis/overlay.ts` → `telemetry.ts` (layouts `full`, `compact` < 600 px, `vertical` 9:16;

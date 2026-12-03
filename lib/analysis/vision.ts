@@ -179,6 +179,31 @@ export function detectBlobs(
     }
   }
 
+  // Reflections: on a glossy floor a player's mirror image hangs under their shoes,
+  // joined to them by a narrow neck where the shoes touch the floor (IMG_6224: rings
+  // up to 0.6 m below the feet). When the lower half of a blob has a row much
+  // narrower than the rows just above and below it, with at least 3 rows under it
+  // and no more below than above, the feet are at the highest such neck.
+  for (let i = 0; i < comps.length; i++) {
+    const c = comps[i]
+    const hgt = c.y1 - c.y0 + 1
+    if (hgt < 8) continue
+    const width = new Map<number, number>()
+    for (const cell of c.cells) {
+      const cy = (cell / gw) | 0
+      width.set(cy, (width.get(cy) ?? 0) + 1)
+    }
+    const wd = (y: number) => width.get(y) ?? 0
+    let neck = -1, best = Infinity
+    for (let r = c.y0 + Math.ceil(hgt * 0.5); r <= c.y1 - 3; r++) {
+      const above = Math.max(wd(r - 1), wd(r - 2), wd(r - 3))
+      const below = Math.max(wd(r + 1), wd(r + 2), wd(r + 3))
+      if (wd(r) <= Math.max(1, 0.4 * Math.min(above, below)) && below >= 2 && wd(r) < best) { best = wd(r); neck = r }
+    }
+    if (neck < 0 || c.y1 - neck > neck - c.y0) continue
+    comps[i] = { cells: c.cells.filter((cell) => ((cell / gw) | 0) <= neck), x0: c.x0, x1: c.x1, y0: c.y0, y1: neck }
+  }
+
   const blobs: Blob[] = []
   for (const c of comps) {
     if (!c.cells.length) continue
