@@ -16,7 +16,17 @@ const [file, from, to, markT, cornersJson, out] = process.argv.slice(2);
   await p.locator('input[type=range]').first().fill(markT); await p.waitForTimeout(1500);
   await p.getByText('Clear and tap corners').click();
   const r = await p.locator('svg.cursor-crosshair').boundingBox(); const M = 0.1;
-  for (const [x, y] of JSON.parse(cornersJson)) await p.mouse.click(r.x + (x / 1280 + M) / (1 + 2 * M) * r.width, r.y + (y / 720 + M) / (1 + 2 * M) * r.height);
+  const pts = JSON.parse(cornersJson), at = ([x, y]) => [r.x + (x / 1280 + M) / (1 + 2 * M) * r.width, r.y + (y / 720 + M) / (1 + 2 * M) * r.height];
+  const close = pts.some((a, i) => pts.some((b, j) => i < j && Math.hypot(a[0] - b[0], a[1] - b[1]) < 120));
+  if (!close) for (const c of pts) await p.mouse.click(...at(c));
+  else {
+    // A small court (e.g. a back court): a tap next to an existing point grabs that point
+    // instead of adding one. Tap the points spread out from their centre, then drag each home.
+    const cx = pts.reduce((s, c) => s + c[0], 0) / 4, cy = pts.reduce((s, c) => s + c[1], 0) / 4;
+    const spread = pts.map(([x, y]) => [cx + (x - cx) * 4, cy + (y - cy) * 4]);
+    for (const c of spread) await p.mouse.click(...at(c));
+    for (let i = 0; i < 4; i++) { await p.mouse.move(...at(spread[i])); await p.mouse.down(); await p.mouse.move(...at(pts[i]), { steps: 8 }); await p.mouse.up(); }
+  }
   await p.getByLabel('From (s)').fill(from);
   await p.getByLabel('To (s)').fill(to);
   const t0 = Date.now();

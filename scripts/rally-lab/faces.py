@@ -80,7 +80,10 @@ def cmd_video(a):
         byframe.setdefault(b["frame"], []).append(b)
     feats, found = {}, 0
     for fr, bs in sorted(byframe.items()):
+        # PNG as in the docs, or JPG (a tenth of the disk: ffmpeg ... -q:v 2 %04d.jpg)
         img = cv2.imread(os.path.join(a.frames, "%04d.png" % fr))
+        if img is None:
+            img = cv2.imread(os.path.join(a.frames, "%04d.jpg" % fr))
         if img is None:
             continue
         det.setInputSize((img.shape[1], img.shape[0]))
