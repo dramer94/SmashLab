@@ -6,6 +6,30 @@ import { formatDate } from "@/lib/utils"
 
 export const dynamic = 'force-dynamic'
 
+// Only facts already in the site metadata (app/layout.tsx): name, URL, description.
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": "https://smashlab.vacabc.my/#website",
+      name: "SmashLab",
+      url: "https://smashlab.vacabc.my",
+      description:
+        "Complete global badminton database. Head-to-head records, career stats, form trends, and tournament results for players worldwide. Malaysia's deepest analytics hub.",
+      publisher: { "@id": "https://smashlab.vacabc.my/#organization" },
+    },
+    {
+      "@type": "Organization",
+      "@id": "https://smashlab.vacabc.my/#organization",
+      name: "SmashLab",
+      url: "https://smashlab.vacabc.my",
+      description:
+        "Complete global badminton database. Head-to-head records, career stats, form trends, and tournament results for players worldwide. Malaysia's deepest analytics hub.",
+    },
+  ],
+}
+
 export default async function HomePage() {
   const [players, latestMatches, stats] = await Promise.all([
     getMalaysianPlayers(),
@@ -15,6 +39,7 @@ export default async function HomePage() {
 
   return (
     <div className="min-h-screen">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
       {/* Hero Section */}
       <section className="relative overflow-hidden py-20 px-4 sm:px-6">
         <div className="absolute inset-0 bg-gradient-to-br from-blue-600/20 via-transparent to-cyan-500/10" />
