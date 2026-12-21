@@ -2,7 +2,7 @@ import { MetadataRoute } from "next"
 import { prisma } from "@/lib/prisma"
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = "https://smashlab.vacabc.my"
+  const baseUrl = "https://smashlab.rallylah.win"
 
   const players = await prisma.slPlayer.findMany({ select: { slug: true, updatedAt: true } })
   const tournaments = await prisma.slTournament.findMany({ select: { slug: true, createdAt: true } })

@@ -11,7 +11,7 @@
 import { htmlToMarkdown } from './html-to-markdown'
 
 export interface AiMarkdownConfig {
-  /** e.g. "https://vacabc.my" — used when the request host is not one of `hosts`. */
+  /** e.g. "https://rallylah.win" — used when the request host is not one of `hosts`. */
   canonicalOrigin: string
   /** Hostnames this app really serves. Anything else falls back to canonicalOrigin (blocks SSRF via Host header). */
   hosts: string[]

@@ -15,12 +15,12 @@ export function Footer() {
         <div className="text-sm text-[var(--foreground-muted)]">
           Part of the{" "}
           <Link
-            href="https://vacabc.my"
+            href="https://rallylah.win"
             target="_blank"
             rel="noopener noreferrer"
             className="text-[var(--primary)] hover:text-[var(--accent)] transition-colors"
           >
-            vacabc.my
+            RallyLah
           </Link>{" "}
           ecosystem
         </div>

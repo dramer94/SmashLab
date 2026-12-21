@@ -3,7 +3,7 @@ import { getMalaysianPlayers } from '@/lib/queries'
 
 export const revalidate = 86400
 
-const SITE = 'https://smashlab.vacabc.my'
+const SITE = 'https://smashlab.rallylah.win'
 
 // Wording comes from the site's own metadata (app/layout.tsx and each page's description).
 export async function GET() {

@@ -12,18 +12,18 @@ const jsonLd = {
   "@graph": [
     {
       "@type": "WebSite",
-      "@id": "https://smashlab.vacabc.my/#website",
+      "@id": "https://smashlab.rallylah.win/#website",
       name: "SmashLab",
-      url: "https://smashlab.vacabc.my",
+      url: "https://smashlab.rallylah.win",
       description:
         "Complete global badminton database. Head-to-head records, career stats, form trends, and tournament results for players worldwide. Malaysia's deepest analytics hub.",
-      publisher: { "@id": "https://smashlab.vacabc.my/#organization" },
+      publisher: { "@id": "https://smashlab.rallylah.win/#organization" },
     },
     {
       "@type": "Organization",
-      "@id": "https://smashlab.vacabc.my/#organization",
+      "@id": "https://smashlab.rallylah.win/#organization",
       name: "SmashLab",
-      url: "https://smashlab.vacabc.my",
+      url: "https://smashlab.rallylah.win",
       description:
         "Complete global badminton database. Head-to-head records, career stats, form trends, and tournament results for players worldwide. Malaysia's deepest analytics hub.",
     },

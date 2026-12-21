@@ -8,6 +8,6 @@ export default function robots(): MetadataRoute.Robots {
         allow: "/",
       },
     ],
-    sitemap: "https://smashlab.vacabc.my/sitemap.xml",
+    sitemap: "https://smashlab.rallylah.win/sitemap.xml",
   }
 }

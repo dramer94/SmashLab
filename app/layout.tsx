@@ -30,7 +30,7 @@ export const metadata: Metadata = {
     title: "SmashLab - Global Badminton Analytics",
     description:
       "Complete global badminton database. Career stats, head-to-head records, and tournament results since the 1990s.",
-    url: "https://smashlab.vacabc.my",
+    url: "https://smashlab.rallylah.win",
     siteName: "SmashLab",
     type: "website",
     locale: "en_MY",
