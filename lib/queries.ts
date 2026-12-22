@@ -219,9 +219,10 @@ export async function getFormTrend(playerId: string, lastN = 20) {
     include: {
       tournament: true,
     },
-    orderBy: { date: 'asc' },
+    orderBy: { date: 'desc' },
     take: lastN,
   })
+  matches.reverse() // latest N, charted oldest to newest
 
   let runningWins = 0
   return matches.map((match, index) => {
