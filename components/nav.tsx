@@ -31,7 +31,7 @@ export function Nav() {
         </Link>
 
         {/* Desktop links */}
-        <div className="hidden md:flex md:items-center md:gap-1">
+        <div className="hidden lg:flex lg:items-center lg:gap-1">
           {navLinks.map((link) => (
             <Link
               key={link.href}
@@ -46,9 +46,11 @@ export function Nav() {
         {/* Mobile toggle */}
         <button
           type="button"
-          className="inline-flex items-center justify-center rounded-md p-2 text-[var(--foreground-muted)] hover:bg-[var(--secondary)] hover:text-[var(--foreground)] md:hidden"
+          className="inline-flex items-center justify-center rounded-md p-2 text-[var(--foreground-muted)] hover:bg-[var(--secondary)] hover:text-[var(--foreground)] lg:hidden"
           onClick={() => setMobileOpen(!mobileOpen)}
           aria-label="Toggle navigation menu"
+          aria-expanded={mobileOpen}
+          aria-controls="smashlab-mobile-nav"
         >
           {mobileOpen ? (
             <X className="h-6 w-6" />
@@ -60,9 +62,12 @@ export function Nav() {
 
       {/* Mobile menu */}
       <div
+        id="smashlab-mobile-nav"
+        aria-hidden={!mobileOpen}
+        inert={!mobileOpen}
         className={cn(
-          "overflow-hidden transition-all duration-200 ease-in-out md:hidden",
-          mobileOpen ? "max-h-64" : "max-h-0"
+          "transition-all duration-200 ease-in-out lg:hidden",
+          mobileOpen ? "max-h-[70dvh] overflow-y-auto" : "max-h-0 overflow-hidden"
         )}
       >
         <div className="space-y-1 px-4 pb-4">

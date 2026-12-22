@@ -7,6 +7,7 @@ import {
   getOlympicMatches,
 } from "@/lib/queries"
 import { getFlag } from "@/lib/utils"
+import { prisma } from "@/lib/prisma"
 
 export const dynamic = 'force-dynamic'
 
@@ -27,40 +28,32 @@ const ROUND_LABELS: Record<string, string> = {
 }
 const MEDAL_EMOJI: Record<string, string> = { Gold: '🥇', Silver: '🥈', Bronze: '🥉' }
 
-// The Olympic tables may not exist yet: show the empty state instead of crashing.
-// Any other database error still surfaces.
-async function orEmpty<T>(query: Promise<T[]>): Promise<T[]> {
-  try {
-    return await query
-  } catch (error) {
-    const e = error as { code?: string; meta?: { code?: string } }
-    if (e.code !== 'P2021' && e.meta?.code !== '42P01') throw error
-    console.warn('Olympic data table missing:', (error as Error).message)
-    return []
-  }
-}
-
 interface PageProps {
   searchParams: Promise<{ year?: string; discipline?: string }>
 }
 
 export default async function OlympicsPage({ searchParams }: PageProps) {
   const params = await searchParams
-  const selectedYear = params.year ? parseInt(params.year) : null
-  const selectedDisc = params.discipline ?? 'MS'
-
-  const [medalTable, years] = await Promise.all([
-    orEmpty(getOlympicMedalTable()),
-    orEmpty(getOlympicYears()),
-  ])
+  const selectedDisc = DISCIPLINES.includes(params.discipline ?? '') ? params.discipline! : 'MS'
+  // Olympic history is imported independently of the main player database.
+  const [availability] = await prisma.$queryRaw<{ ready: boolean }[]>`
+    SELECT to_regclass('public.sl_olympic_medal') IS NOT NULL
+      AND to_regclass('public.sl_olympic_event') IS NOT NULL
+      AND to_regclass('public.sl_olympic_match') IS NOT NULL AS ready
+  `
+  const [medalTable, years] = availability?.ready
+    ? await Promise.all([getOlympicMedalTable(), getOlympicYears()])
+    : [[], []]
+  const requestedYear = Number(params.year)
+  const selectedYear = years.some(event => event.year === requestedYear) ? requestedYear : null
 
   const hasData = years.length > 0
   const defaultYear = years[0]?.year ?? 2024
 
   const [medals, matches] = hasData
     ? await Promise.all([
-        orEmpty(getOlympicMedals(selectedYear ?? defaultYear, selectedDisc)),
-        selectedYear ? orEmpty(getOlympicMatches(selectedYear ?? defaultYear, selectedDisc)) : Promise.resolve([]),
+        getOlympicMedals(selectedYear ?? defaultYear, selectedDisc),
+        selectedYear ? getOlympicMatches(selectedYear ?? defaultYear, selectedDisc) : Promise.resolve([]),
       ])
     : [[], []]
 
@@ -82,20 +75,19 @@ export default async function OlympicsPage({ searchParams }: PageProps) {
       {/* Header */}
       <div className="mb-8">
         <h1 className="text-3xl font-bold text-white">Olympic Badminton</h1>
-        {hasData && (
-          <p className="text-gray-400 mt-1">
-            Complete results from 1992 Barcelona through 2024 Paris · Source:{" "}
-            <a href="https://www.olympedia.org" target="_blank" rel="noopener noreferrer"
-              className="text-blue-400 hover:underline">olympedia.org</a>
-          </p>
-        )}
+        <p className="text-gray-400 mt-1">
+          Olympic badminton history · Source:{" "}
+          <a href="https://www.olympedia.org" target="_blank" rel="noopener noreferrer"
+            className="text-blue-400 hover:underline">olympedia.org</a>
+        </p>
       </div>
 
       {!hasData ? (
         <div className="bg-white/5 rounded-xl border border-white/10 p-12 text-center">
           <div className="text-4xl mb-4">🏸</div>
           <h2 className="text-xl font-bold text-white mb-2">Olympic results are not available yet</h2>
-          <Link href="/players" className="text-blue-400 hover:underline">Browse players</Link>
+          <p className="text-gray-400">The historical Olympic dataset has not been imported. Explore the existing tournament results in the meantime.</p>
+          <Link href="/tournaments" className="inline-block mt-5 rounded-lg bg-blue-600 px-5 py-2.5 font-semibold text-white">Browse tournaments</Link>
         </div>
       ) : (
         <>
