@@ -5,7 +5,7 @@ import { getFlag } from '@/lib/utils'
 export const dynamic = 'force-dynamic'
 
 export const metadata = {
-  title: 'Thomas / Uber / Sudirman Cup History | SmashLab',
+  title: 'Thomas / Uber / Sudirman Cup History',
   description: 'Historical Thomas, Uber, and Sudirman Cup results with country team-strength scores computed from match data.',
 }
 
@@ -59,9 +59,9 @@ export default async function TeamCupsPage({
   const yearsForType = allEditions.filter(e => e.type === type).map(e => e.year)
   const defaultYear = yearsForType[0]?.toString() || ''
   const yearParam = sp.year && yearsForType.includes(parseInt(sp.year)) ? sp.year : defaultYear
-  const selectedYear = parseInt(yearParam)
+  const selectedYear = yearParam ? parseInt(yearParam) : null // null: no editions yet
 
-  const event = await prisma.slTeamEvent.findFirst({
+  const event = selectedYear === null ? null : await prisma.slTeamEvent.findFirst({
     where: { type, year: selectedYear },
     include: {
       results: true,
@@ -393,8 +393,8 @@ export default async function TeamCupsPage({
 
         <footer className="text-xs text-slate-500 space-y-1">
           <p>
-            Finishes hand-entered from BWF archives. Scores computed from the
-            sl_match table using <code>scripts/compute-team-scores.ts</code>.
+            Finishes hand-entered from BWF archives. Scores computed from match
+            data.
           </p>
           <p>
             <Link href="/" className="underline hover:text-slate-700">← Back to SmashLab</Link>
