@@ -29,9 +29,9 @@ export default async function CountriesPage() {
             href={`/players?country=${c.country}`}
             className="bg-[var(--card)] border border-white/10 rounded-xl p-4 hover:border-blue-500/50 hover:bg-white/5 transition-colors flex items-center gap-4"
           >
-            <span className="text-3xl">{c.flag}</span>
+            <span className="w-9 shrink-0 text-center text-3xl" aria-hidden="true">{c.flag === c.country ? "🌐" : c.flag}</span>
             <div className="flex-1 min-w-0">
-              <div className="font-semibold text-white">{c.country}</div>
+              <div className="font-semibold text-white break-words">{c.country}</div>
               <div className="text-sm text-gray-400">
                 {c.count} active player{c.count !== 1 ? 's' : ''}
               </div>

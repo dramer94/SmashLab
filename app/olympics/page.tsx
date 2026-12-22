@@ -7,6 +7,7 @@ import {
   getOlympicMatches,
 } from "@/lib/queries"
 import { getFlag } from "@/lib/utils"
+import { prisma } from "@/lib/prisma"
 
 export const dynamic = 'force-dynamic'
 
@@ -33,13 +34,18 @@ interface PageProps {
 
 export default async function OlympicsPage({ searchParams }: PageProps) {
   const params = await searchParams
-  const selectedYear = params.year ? parseInt(params.year) : null
-  const selectedDisc = params.discipline ?? 'MS'
-
-  const [medalTable, years] = await Promise.all([
-    getOlympicMedalTable(),
-    getOlympicYears(),
-  ])
+  const selectedDisc = DISCIPLINES.includes(params.discipline ?? '') ? params.discipline! : 'MS'
+  // Olympic history is imported independently of the main player database.
+  const [availability] = await prisma.$queryRaw<{ ready: boolean }[]>`
+    SELECT to_regclass('public.sl_olympic_medal') IS NOT NULL
+      AND to_regclass('public.sl_olympic_event') IS NOT NULL
+      AND to_regclass('public.sl_olympic_match') IS NOT NULL AS ready
+  `
+  const [medalTable, years] = availability?.ready
+    ? await Promise.all([getOlympicMedalTable(), getOlympicYears()])
+    : [[], []]
+  const requestedYear = Number(params.year)
+  const selectedYear = years.some(event => event.year === requestedYear) ? requestedYear : null
 
   const hasData = years.length > 0
   const defaultYear = years[0]?.year ?? 2024
@@ -70,7 +76,7 @@ export default async function OlympicsPage({ searchParams }: PageProps) {
       <div className="mb-8">
         <h1 className="text-3xl font-bold text-white">Olympic Badminton</h1>
         <p className="text-gray-400 mt-1">
-          Complete results from 1992 Barcelona through 2024 Paris · Source:{" "}
+          Olympic badminton history · Source:{" "}
           <a href="https://www.olympedia.org" target="_blank" rel="noopener noreferrer"
             className="text-blue-400 hover:underline">olympedia.org</a>
         </p>
@@ -79,8 +85,9 @@ export default async function OlympicsPage({ searchParams }: PageProps) {
       {!hasData ? (
         <div className="bg-white/5 rounded-xl border border-white/10 p-12 text-center">
           <div className="text-4xl mb-4">🏸</div>
-          <h2 className="text-xl font-bold text-white mb-2">Data loading...</h2>
-          <p className="text-gray-400">Run <code className="bg-white/10 px-2 py-0.5 rounded text-sm">node --experimental-strip-types scripts/scrape-olympics.ts</code> to populate Olympic data.</p>
+          <h2 className="text-xl font-bold text-white mb-2">Olympic results are not available yet</h2>
+          <p className="text-gray-400">The historical Olympic dataset has not been imported. Explore the existing tournament results in the meantime.</p>
+          <Link href="/tournaments" className="inline-block mt-5 rounded-lg bg-blue-600 px-5 py-2.5 font-semibold text-white">Browse tournaments</Link>
         </div>
       ) : (
         <>

@@ -57,7 +57,25 @@ export default async function TeamCupsPage({
   })
 
   const yearsForType = allEditions.filter(e => e.type === type).map(e => e.year)
-  const defaultYear = yearsForType[0]?.toString() || ''
+  if (yearsForType.length === 0) {
+    return (
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-12">
+        <h1 className="text-3xl font-bold text-white">Team Cup History</h1>
+        <p className="mt-2 text-gray-400">Thomas, Uber and Sudirman Cup historical results.</p>
+        <nav className="flex flex-wrap gap-2 my-6" aria-label="Team cup">
+          {TYPES.map(value => (
+            <Link key={value} href={`/team-cups?type=${value}`} aria-current={value === type ? 'page' : undefined} className={`rounded-lg border px-4 py-3 text-sm font-semibold ${value === type ? 'border-blue-400 bg-blue-600 text-white' : 'border-white/10 text-gray-300'}`}>{TYPE_LABEL[value]}</Link>
+          ))}
+        </nav>
+        <section className="rounded-xl border border-white/10 bg-white/5 p-8 text-center">
+          <h2 className="text-xl font-bold text-white">{TYPE_LABEL[type]} results are not available yet</h2>
+          <p className="mt-2 text-gray-400">The historical team-event records have not been imported for this cup.</p>
+          <Link href="/tournaments" className="inline-block mt-5 rounded-lg bg-blue-600 px-5 py-2.5 font-semibold text-white">Browse tournaments</Link>
+        </section>
+      </div>
+    )
+  }
+  const defaultYear = yearsForType[0].toString()
   const yearParam = sp.year && yearsForType.includes(parseInt(sp.year)) ? sp.year : defaultYear
   const selectedYear = parseInt(yearParam)
 
