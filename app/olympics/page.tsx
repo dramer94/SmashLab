@@ -27,6 +27,19 @@ const ROUND_LABELS: Record<string, string> = {
 }
 const MEDAL_EMOJI: Record<string, string> = { Gold: '🥇', Silver: '🥈', Bronze: '🥉' }
 
+// The Olympic tables may not exist yet: show the empty state instead of crashing.
+// Any other database error still surfaces.
+async function orEmpty<T>(query: Promise<T[]>): Promise<T[]> {
+  try {
+    return await query
+  } catch (error) {
+    const e = error as { code?: string; meta?: { code?: string } }
+    if (e.code !== 'P2021' && e.meta?.code !== '42P01') throw error
+    console.warn('Olympic data table missing:', (error as Error).message)
+    return []
+  }
+}
+
 interface PageProps {
   searchParams: Promise<{ year?: string; discipline?: string }>
 }
@@ -37,8 +50,8 @@ export default async function OlympicsPage({ searchParams }: PageProps) {
   const selectedDisc = params.discipline ?? 'MS'
 
   const [medalTable, years] = await Promise.all([
-    getOlympicMedalTable(),
-    getOlympicYears(),
+    orEmpty(getOlympicMedalTable()),
+    orEmpty(getOlympicYears()),
   ])
 
   const hasData = years.length > 0
@@ -46,8 +59,8 @@ export default async function OlympicsPage({ searchParams }: PageProps) {
 
   const [medals, matches] = hasData
     ? await Promise.all([
-        getOlympicMedals(selectedYear ?? defaultYear, selectedDisc),
-        selectedYear ? getOlympicMatches(selectedYear ?? defaultYear, selectedDisc) : Promise.resolve([]),
+        orEmpty(getOlympicMedals(selectedYear ?? defaultYear, selectedDisc)),
+        selectedYear ? orEmpty(getOlympicMatches(selectedYear ?? defaultYear, selectedDisc)) : Promise.resolve([]),
       ])
     : [[], []]
 
@@ -69,18 +82,20 @@ export default async function OlympicsPage({ searchParams }: PageProps) {
       {/* Header */}
       <div className="mb-8">
         <h1 className="text-3xl font-bold text-white">Olympic Badminton</h1>
-        <p className="text-gray-400 mt-1">
-          Complete results from 1992 Barcelona through 2024 Paris · Source:{" "}
-          <a href="https://www.olympedia.org" target="_blank" rel="noopener noreferrer"
-            className="text-blue-400 hover:underline">olympedia.org</a>
-        </p>
+        {hasData && (
+          <p className="text-gray-400 mt-1">
+            Complete results from 1992 Barcelona through 2024 Paris · Source:{" "}
+            <a href="https://www.olympedia.org" target="_blank" rel="noopener noreferrer"
+              className="text-blue-400 hover:underline">olympedia.org</a>
+          </p>
+        )}
       </div>
 
       {!hasData ? (
         <div className="bg-white/5 rounded-xl border border-white/10 p-12 text-center">
           <div className="text-4xl mb-4">🏸</div>
-          <h2 className="text-xl font-bold text-white mb-2">Data loading...</h2>
-          <p className="text-gray-400">Run <code className="bg-white/10 px-2 py-0.5 rounded text-sm">node --experimental-strip-types scripts/scrape-olympics.ts</code> to populate Olympic data.</p>
+          <h2 className="text-xl font-bold text-white mb-2">Olympic results are not available yet</h2>
+          <Link href="/players" className="text-blue-400 hover:underline">Browse players</Link>
         </div>
       ) : (
         <>
