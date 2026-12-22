@@ -26,13 +26,11 @@ interface PageProps {
 
 export default async function TournamentsPage({ searchParams }: PageProps) {
   const params = await searchParams
-  const currentYear = new Date().getFullYear()
-  const selectedYear = params.year ? parseInt(params.year) : currentYear
-
-  const [tournaments, years] = await Promise.all([
-    getTournaments(selectedYear),
-    getTournamentYears(),
-  ])
+  const years = await getTournamentYears()
+  // Unknown or missing year: newest year that has tournaments.
+  const requestedYear = Number(params.year)
+  const selectedYear = years.includes(requestedYear) ? requestedYear : years[0] ?? new Date().getFullYear()
+  const tournaments = await getTournaments(selectedYear)
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-12">
