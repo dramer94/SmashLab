@@ -142,12 +142,15 @@ export function HeadToHeadClient() {
             </div>
             <div className="divide-y divide-white/5">
               {data.matches.map((match) => {
-                const p1Won = match.winnerId === data.player1.id
+                // The left side is whoever was player1 in this match, not the first one picked.
+                const leftIsP1 = match.player1.name === data.player1.name
+                const left = leftIsP1 ? data.player1 : data.player2
+                const right = leftIsP1 ? data.player2 : data.player1
                 return (
                   <div key={match.id} className="px-6 py-4 flex items-center gap-4">
                     <div className="flex-1 text-right">
-                      <span className={p1Won ? 'text-green-400 font-semibold' : 'text-gray-400'}>
-                        {match.player1.name === data.player1.name ? data.player1.name : data.player2.name}
+                      <span className={match.winnerId === left.id ? 'text-green-400 font-semibold' : 'text-gray-400'}>
+                        {left.name}
                         {match.player1Partner && ` / ${match.player1Partner}`}
                       </span>
                     </div>
@@ -159,8 +162,8 @@ export function HeadToHeadClient() {
                       <div className="text-xs text-gray-600">{formatDate(match.date)}</div>
                     </div>
                     <div className="flex-1">
-                      <span className={!p1Won ? 'text-green-400 font-semibold' : 'text-gray-400'}>
-                        {match.player1.name === data.player1.name ? data.player2.name : data.player1.name}
+                      <span className={match.winnerId === right.id ? 'text-green-400 font-semibold' : 'text-gray-400'}>
+                        {right.name}
                         {match.player2Partner && ` / ${match.player2Partner}`}
                       </span>
                     </div>
