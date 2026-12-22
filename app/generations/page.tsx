@@ -65,9 +65,9 @@ export default async function GenerationsPage({ searchParams }: PageProps) {
       {generations.length === 0 ? (
         <div className="bg-white/5 rounded-xl border border-white/10 p-12 text-center">
           <div className="text-4xl mb-3">🏸</div>
-          <h2 className="text-lg font-bold text-white mb-1">No generations yet</h2>
+          <h2 className="text-lg font-bold text-white mb-1">Generations coming soon</h2>
           <p className="text-gray-500 text-sm">
-            Run <code className="bg-white/10 px-1.5 py-0.5 rounded text-xs">node --experimental-strip-types scripts/seed-generations.ts</code> to add generations.
+            Meanwhile, <Link href="/players" className="text-blue-400 hover:underline">browse players</Link>.
           </p>
         </div>
       ) : (
@@ -79,11 +79,11 @@ export default async function GenerationsPage({ searchParams }: PageProps) {
       )}
 
       {/* Editorial note */}
-      <p className="text-xs text-gray-600 mt-8 text-center">
-        Generations are curated editorially based on birth year cohorts and era of peak performance.
-        Auto-clustering via {' '}
-        <code className="text-gray-500">compute-generations.ts</code> fills in additional nations.
-      </p>
+      {generations.length > 0 && (
+        <p className="text-xs text-gray-600 mt-8 text-center">
+          Generations are curated editorially based on birth year cohorts and era of peak performance.
+        </p>
+      )}
     </div>
   )
 }
